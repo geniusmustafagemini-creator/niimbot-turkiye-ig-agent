@@ -23,7 +23,12 @@ from niimbot_agent.models import ContentDraft
 class InstagramGraphClient:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.base_url = f"https://graph.facebook.com/{settings.ig_graph_api_version}"
+        host = (
+            "https://graph.instagram.com"
+            if settings.ig_access_token.startswith("IG")
+            else "https://graph.facebook.com"
+        )
+        self.base_url = f"{host}/{settings.ig_graph_api_version}"
 
     @property
     def is_live_configured(self) -> bool:
