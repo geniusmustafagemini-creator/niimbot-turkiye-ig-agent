@@ -156,12 +156,23 @@ class TestNiimbotAgentPrototype(unittest.TestCase):
                     expected_h = 1920 if d.format.value in ("story", "reels") else 1350
                     self.assertEqual(im.size, (1080, expected_h))
 
-        # İlk taslağı Lüks Krem temasıyla yeniden tasarla
+        # İlk taslağı @niimbot Butik & Mermer sahnesiyle yeniden tasarla
         first_id = drafts[0].id
         assert first_id is not None
-        redesigned = self.orch.redesign_draft(first_id, theme="editorial_cream")
-        self.assertEqual(redesigned.design_theme, "editorial_cream")
-        self.assertTrue(all("editorial_cream" in p for p in redesigned.visual_asset_paths))
+        redesigned = self.orch.redesign_draft(first_id, theme="boutique_marble")
+        self.assertEqual(redesigned.design_theme, "boutique_marble")
+        self.assertTrue(all("boutique_marble" in p for p in redesigned.visual_asset_paths))
+
+        # Kendi fotoğrafından @niimbot post üretimi
+        sample_buf = Path(redesigned.visual_asset_paths[0]).read_bytes()
+        custom_out = self.orch.visual_agent.render_custom_photo_post(
+            photo_bytes=sample_buf,
+            headline="Mutfakta Düzen",
+            subtitle="Niimbot B21S",
+        )
+        self.assertTrue(custom_out.exists())
+        with Image.open(custom_out) as cim:
+            self.assertEqual(cim.size, (1080, 1350))
 
         # Onayla ve dry-run yayınla
         pub = self.orch.approve_and_publish(first_id, reviewer_note="Uygun")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
@@ -35,8 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     orch = NiimbotOrchestrator(settings=settings)
     app = FastAPI(
         title="Niimbot Türkiye Instagram AI Agent API",
-        version="0.2.0",
-        description="niimbotturkiye.com içeriğine dayalı çoklu yapay zeka ajan prototipi",
+        version="0.3.0",
+        description="niimbotturkiye.com içeriğine dayalı @niimbot global estetiğinde çoklu ajan sistemi",
     )
     app.state.orchestrator = orch
 
@@ -54,9 +54,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/design/themes")
     def list_design_themes() -> list[dict[str, str]]:
-        return [{"key": "auto", "label": "Otomatik (Ürüne Özel)"}] + [
+        return [{"key": "auto", "label": "Otomatik (@niimbot Tarzı)"}] + [
             {"key": k, "label": t.label} for k, t in DESIGN_THEMES.items()
         ]
+
+    @app.post("/agents/design/from-photo")
+    async def design_from_photo(
+        file: UploadFile = File(...),
+        headline: str = Form("Düzeni Kolaylaştırır"),
+        subtitle: str = Form("Mürekkepsiz Bluetooth Etiket Yazıcı"),
+        cta_text: str = Form("niimbotturkiye.com"),
+        aspect: str = Form("4:5"),
+    ) -> dict[str, str]:
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="Boş fotoğraf dosyası.")
+        out_path = orch.visual_agent.render_custom_photo_post(
+            photo_bytes=raw,
+            headline=headline,
+            subtitle=subtitle,
+            cta_text=cta_text,
+            aspect=aspect,
+        )
+        return {
+            "filename": out_path.name,
+            "asset_url": f"/assets/{out_path.name}",
+        }
 
     @app.get("/health")
     def health() -> dict[str, Any]:

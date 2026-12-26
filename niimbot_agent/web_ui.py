@@ -293,19 +293,19 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
     <!-- TAB 1: STÜDYO & ONAY KUYRUĞU -->
     <section id="tab-queue" class="tab-panel active">
       <div class="card">
-        <h2>🎨 Stüdyo İçerik & Tasarım Üret</h2>
+        <h2>🎨 @niimbot Tarzı Stüdyo & Yaşam Tarzı Üret</h2>
         <div class="controls-grid">
           <select id="globalTheme">
-            <option value="auto">Tema: Otomatik (Ürüne Özel)</option>
-            <option value="editorial_cream">Lüks Krem & Altın (Butik / Parfüm)</option>
-            <option value="midnight_pro">Gece Pro (300 DPI HD / Tech)</option>
-            <option value="nordic_mint">Nane Minimal (Ev & Mutfak)</option>
-            <option value="space_blue">Uzay Mavi (Ofis & Ticari)</option>
-            <option value="campaign_coral">Kampanya Flaş (İndirim)</option>
+            <option value="auto">Sahne: Otomatik (@niimbot Tarzı)</option>
+            <option value="kitchen_sunlit">☀️ Gün Işıklı Mutfak & Kavanoz</option>
+            <option value="boutique_marble">🧴 Butik, Parfüm & Hediye (Krem Mermer)</option>
+            <option value="plinth_studio">🏛️ Global Stüdyo (Beyaz Podyum)</option>
+            <option value="journal_cozy">📓 Ajanda & Hobi (Sıcak Ahşap)</option>
+            <option value="pro_studio">🔬 Ofis, Kablo & Laboratuvar</option>
           </select>
           <label class="toggle-row">
             <input type="checkbox" id="useAiBackdrop" />
-            <span>✨ Gemini AI Stüdyo Arka Planı kullan (fotogerçekçi sahne)</span>
+            <span>✨ Ücretli Gemini Image API varsa özel AI sahne üret</span>
           </label>
         </div>
         <div class="btn-row">
@@ -313,6 +313,20 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
           <button class="secondary" onclick="loadDrafts()">🔄 Yenile</button>
         </div>
       </div>
+
+      <div class="card">
+        <h2>📸 Kendi Fotoğrafından @niimbot Postu Yap</h2>
+        <input type="file" id="customPhotoFile" accept="image/*" />
+        <input id="customHeadline" placeholder="Kısa başlık (örn: Mutfakta Kusursuz Düzen)" value="Düzeni Kolaylaştırır" />
+        <input id="customSubtitle" placeholder="Alt başlık" value="Mürekkepsiz Bluetooth Etiket Yazıcı" />
+        <select id="customAspect">
+          <option value="4:5">Format: Instagram Post (4:5)</option>
+          <option value="9:16">Format: Story / Reels (9:16)</option>
+        </select>
+        <button class="secondary" onclick="createFromPhoto()">📸 Fotoğrafı @niimbot Tarzında Tasarla</button>
+        <div id="customPhotoResult" style="margin-top:10px;"></div>
+      </div>
+
       <div id="draftsContainer"></div>
     </section>
 
@@ -374,14 +388,44 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
 
   <script>
     const THEME_OPTIONS = [
-      ['auto', 'Otomatik Tema'],
-      ['editorial_cream', 'Lüks Krem & Altın'],
-      ['midnight_pro', 'Gece Pro (300 DPI)'],
-      ['nordic_mint', 'Nane Minimal'],
-      ['space_blue', 'Uzay Mavi'],
-      ['campaign_coral', 'Kampanya Flaş']
+      ['auto', 'Otomatik (@niimbot)'],
+      ['kitchen_sunlit', '☀️ Mutfak & Kavanoz'],
+      ['boutique_marble', '🧴 Butik & Mermer'],
+      ['plinth_studio', '🏛️ Global Stüdyo Podyum'],
+      ['journal_cozy', '📓 Ajanda & Ahşap'],
+      ['pro_studio', '🔬 Ofis & Pro']
     ];
     let draftsCache = {};
+
+    async function createFromPhoto() {
+      const fileInput = document.getElementById('customPhotoFile');
+      if (!fileInput.files || !fileInput.files[0]) {
+        showToast('Lütfen önce galeriden bir fotoğraf seçin.');
+        return;
+      }
+      showToast('@niimbot tarzında hazırlanıyor...');
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      fd.append('headline', document.getElementById('customHeadline').value || 'Düzeni Kolaylaştırır');
+      fd.append('subtitle', document.getElementById('customSubtitle').value || '');
+      fd.append('aspect', document.getElementById('customAspect').value || '4:5');
+      const res = await fetch('/agents/design/from-photo', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok) {
+        showToast(d.detail || 'Fotoğraf işlenemedi.');
+        return;
+      }
+      const url = d.asset_url + '?t=' + Date.now();
+      document.getElementById('customPhotoResult').innerHTML = `
+        <div class="slide-card" style="flex:none; width:100%;">
+          <img src="${url}" alt="Özel @niimbot Tasarımı" />
+          <div class="slide-bar">
+            <span>@niimbot Tasarımı Hazır</span>
+            <a href="${d.asset_url}" download="${d.filename}">⬇️ Galeriye İndir</a>
+          </div>
+        </div>`;
+      showToast('Tasarım hazır! Aşağıdan galeriye indirebilirsiniz.');
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');

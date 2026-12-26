@@ -1,13 +1,16 @@
-"""Ajan 4: Sanat Yönetmeni & Stüdyo Görsel Tasarım Ajanı.
+"""Ajan 4: @niimbot Global Estetiğinde Stüdyo & Yaşam Tarzı Tasarım Ajanı.
 
-Ajans kalitesinde Instagram görselleri üretir:
-- 5 marka tasarım teması (Lüks Krem, Gece Pro, Nane Minimal, Uzay Mavi, Kampanya)
-- Modern tipografi (Montserrat Display + Inter UI, tam Türkçe karakter desteği)
-- Gerçek niimbotturkiye.com ürün fotoğrafı yerleştirme + stüdyo gölgesi & ışık halesi
-  (fotoğraf yoksa ürünün gerçek renginde şık donanım illüstrasyonu)
-- 3 slaytlık tam Carousel seti (Kapak + 2x2 Bento Özellik Kartları + Fiyat/CTA),
-  2 slaytlık Story seti ve 4:5 güvenli alanlı Reels kapağı
-- Opsiyonel Gemini AI stüdyo arka plan üretimi (metinsiz fotogerçekçi sahne + keskin Türkçe tipografi)
+Resmi @niimbot global Instagram & niimbot.com görsel dilini birebir uygular:
+- Tek çekim, bütünleşik fotogerçekçi yaşam tarzı sahneleri (gün ışıklı mutfak,
+  krem mermer butik, sıcak ahşap ajanda, minimalist alüminyum pro stüdyo) —
+  sıfır kesim/yapıştırma izi!
+- Beyaz basamaklı stüdyo podyumu ve Slayt 2 teknik özet sayfasında gerçek
+  niimbotturkiye.com ürün fotoğraflarını `ImageChops.multiply` ile sıfır
+  kenar izi ve doğal stüdyo gölgesiyle harmanlar.
+- Resmi NIIMBOT mercan kırmızısı (#FF4D41) wordmark + ferah üst negatif alanda
+  minimalist koyu antrasit (#1D1D1F) tipografi ve tek hap buton.
+- Telefon galerisinden kendi fotoğrafınızı yükleyip anında @niimbot tarzı
+  post üretme desteği (`render_custom_photo_post`).
 """
 
 from __future__ import annotations
@@ -16,7 +19,6 @@ import base64
 import hashlib
 import io
 import json
-import math
 import re
 import textwrap
 import urllib.error
@@ -25,171 +27,137 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from niimbot_agent.knowledge.compatibility import PRINTER_SPECS
 from niimbot_agent.models import ContentDraft, ContentFormat, Product
 from niimbot_agent.text_utils import turkish_lower
+
+BUNDLED_FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
+BACKDROPS_DIR = Path(__file__).resolve().parent.parent / "backdrops"
+
+# Resmi NIIMBOT Marka Renkleri
+NIIMBOT_CORAL = (255, 77, 65)      # #FF4D41 resmi wordmark & vurgu
+NIIMBOT_CHARCOAL = (29, 29, 31)    # #1D1D1F ana başlık & hap buton
+NIIMBOT_MUTED = (96, 98, 108)      # #60626C alt başlık
+NIIMBOT_HAIRLINE = (228, 232, 238) # #E4E8EE ince ayırıcı
 
 
 @dataclass(frozen=True)
 class DesignTheme:
     key: str
     label: str
-    bg_top: tuple[int, int, int]
-    bg_bottom: tuple[int, int, int]
-    glow_color: tuple[int, int, int]
-    surface: tuple[int, int, int]
-    surface_alt: tuple[int, int, int]
-    border: tuple[int, int, int]
+    backdrop_file: str
+    is_integrated_hero: bool  # True = tek çekim bütünleşik fotoğraf (üzerine yapıştırma yok!)
+    headline_prefix: str
+    subtitle_default: str
     accent: tuple[int, int, int]
-    accent_2: tuple[int, int, int]
-    badge_bg: tuple[int, int, int]
-    badge_text: tuple[int, int, int]
-    text_primary: tuple[int, int, int]
-    text_secondary: tuple[int, int, int]
-    is_dark: bool
     ai_backdrop_prompt: str
 
 
 DESIGN_THEMES: dict[str, DesignTheme] = {
-    "midnight_pro": DesignTheme(
-        key="midnight_pro",
-        label="Gece Pro (300 DPI HD)",
-        bg_top=(8, 13, 26),
-        bg_bottom=(15, 23, 42),
-        glow_color=(14, 165, 233),
-        surface=(22, 33, 56),
-        surface_alt=(30, 44, 74),
-        border=(56, 82, 122),
-        accent=(56, 189, 248),
-        accent_2=(129, 140, 248),
-        badge_bg=(244, 63, 94),
-        badge_text=(255, 255, 255),
-        text_primary=(248, 250, 252),
-        text_secondary=(148, 163, 184),
-        is_dark=True,
+    "kitchen_sunlit": DesignTheme(
+        key="kitchen_sunlit",
+        label="☀️ Gün Işıklı Mutfak & Kavanoz",
+        backdrop_file="hero_kitchen_sunlit.jpg",
+        is_integrated_hero=True,
+        headline_prefix="Mutfakta Kusursuz Düzen",
+        subtitle_default="Su ve yağa dayanıklı termal kavanoz etiketleri",
+        accent=NIIMBOT_CORAL,
         ai_backdrop_prompt=(
-            "Sleek dark obsidian studio product photography background, soft electric cyan and deep indigo "
-            "rim lighting, subtle dark slate podium texture, ultra clean minimalist tech aesthetic, "
-            "shallow depth of field, NO text, NO letters, NO logos, NO products."
+            "Official NIIMBOT global lifestyle photo: compact sage-mint retro thermal label printer on sunlit oak "
+            "kitchen countertop printing a crisp white barcode label, softly blurred glass spice jars on edges, "
+            "clean off-white plaster wall in upper 38% for typography, 50mm DSLR daylight, NO text, NO logos."
         ),
     ),
-    "nordic_mint": DesignTheme(
-        key="nordic_mint",
-        label="Nane Minimal (Ev & Mutfak)",
-        bg_top=(243, 249, 246),
-        bg_bottom=(225, 242, 234),
-        glow_color=(16, 185, 129),
-        surface=(255, 255, 255),
-        surface_alt=(236, 248, 242),
-        border=(187, 224, 207),
-        accent=(5, 150, 105),
-        accent_2=(16, 185, 129),
-        badge_bg=(15, 23, 42),
-        badge_text=(255, 255, 255),
-        text_primary=(15, 23, 42),
-        text_secondary=(71, 85, 105),
-        is_dark=False,
+    "boutique_marble": DesignTheme(
+        key="boutique_marble",
+        label="🧴 Butik, Parfüm & Hediye (Krem Mermer)",
+        backdrop_file="hero_boutique_marble.jpg",
+        is_integrated_hero=True,
+        headline_prefix="Paketlemeye Şık İmza",
+        subtitle_default="Şeffaf etiket, renkli ribon ve kurdele baskı",
+        accent=NIIMBOT_CORAL,
         ai_backdrop_prompt=(
-            "Bright Scandinavian minimalist studio background, soft sage green and warm alabaster plaster wall, "
-            "gentle morning window shadow streaks, clean matte white surface, editorial lifestyle mood, "
-            "NO text, NO letters, NO logos, NO products."
+            "Official NIIMBOT luxury boutique photo: pearl-white gold-lever label printer on warm cream travertine "
+            "marble table printing a minimal gold heart label, blurred perfume bottle & silk ribbon at edges, "
+            "airy warm cream wall in upper 38%, 50mm editorial daylight, NO text, NO logos."
         ),
     ),
-    "editorial_cream": DesignTheme(
-        key="editorial_cream",
-        label="Lüks Krem & Altın (Butik)",
-        bg_top=(252, 248, 241),
-        bg_bottom=(242, 232, 216),
-        glow_color=(212, 168, 83),
-        surface=(255, 253, 249),
-        surface_alt=(247, 240, 228),
-        border=(224, 206, 178),
-        accent=(180, 130, 42),
-        accent_2=(146, 98, 28),
-        badge_bg=(28, 25, 23),
-        badge_text=(250, 243, 224),
-        text_primary=(28, 25, 23),
-        text_secondary=(107, 94, 78),
-        is_dark=False,
+    "plinth_studio": DesignTheme(
+        key="plinth_studio",
+        label="🏛️ Global Stüdyo (Beyaz Podyum)",
+        backdrop_file="plinth_studio.jpg",
+        is_integrated_hero=False,
+        headline_prefix="Düzeni Kolaylaştırır",
+        subtitle_default="Mürekkepsiz Bluetooth Akıllı Etiket Yazıcı",
+        accent=NIIMBOT_CORAL,
         ai_backdrop_prompt=(
-            "Luxury warm travertine marble and soft cream linen editorial studio background, warm golden hour "
-            "sunlight shadows, boutique perfume & packaging aesthetic, ultra refined minimal composition, "
-            "NO text, NO letters, NO logos, NO products."
+            "Official NIIMBOT Apple-style studio photo: sleek space-blue portable Bluetooth thermal label printer "
+            "on a matte white stepped cylindrical pedestal plinth, seamless light silver-grey cyclorama, "
+            "clean upper 40% space, softbox studio light, NO text, NO logos."
         ),
     ),
-    "space_blue": DesignTheme(
-        key="space_blue",
-        label="Uzay Mavi (Ofis & Ticari)",
-        bg_top=(241, 246, 253),
-        bg_bottom=(222, 235, 252),
-        glow_color=(37, 99, 235),
-        surface=(255, 255, 255),
-        surface_alt=(235, 243, 255),
-        border=(191, 214, 246),
-        accent=(29, 78, 216),
-        accent_2=(14, 165, 233),
-        badge_bg=(29, 78, 216),
-        badge_text=(255, 255, 255),
-        text_primary=(15, 23, 42),
-        text_secondary=(71, 85, 105),
-        is_dark=False,
+    "journal_cozy": DesignTheme(
+        key="journal_cozy",
+        label="📓 Ajanda, Hobi & Fotoğraf (Sıcak Ahşap)",
+        backdrop_file="hero_journal_cozy.jpg",
+        is_integrated_hero=True,
+        headline_prefix="Her Anı Etiketle",
+        subtitle_default="300 DPI netliğinde not, fotoğraf ve sticker baskı",
+        accent=NIIMBOT_CORAL,
         ai_backdrop_prompt=(
-            "Clean modern architectural studio background in cool icy blue-white tones, soft cobalt ambient glow, "
-            "minimalist geometric shadow play on matte desk surface, crisp tech editorial style, "
-            "NO text, NO letters, NO logos, NO products."
+            "Official NIIMBOT cozy stationery photo: cream-white 300 DPI retro label printer on sunlit birch desk "
+            "printing a botanical sticker label, open cream bullet journal & ceramic cup at edges, "
+            "clean bright upper 38% wall, Japanese aesthetic DSLR photo, NO text, NO logos."
         ),
     ),
-    "campaign_coral": DesignTheme(
-        key="campaign_coral",
-        label="Kampanya Flaş (İndirim)",
-        bg_top=(17, 17, 28),
-        bg_bottom=(31, 18, 34),
-        glow_color=(244, 63, 94),
-        surface=(32, 28, 46),
-        surface_alt=(45, 34, 58),
-        border=(92, 54, 86),
-        accent=(251, 113, 133),
-        accent_2=(245, 158, 11),
-        badge_bg=(244, 63, 94),
-        badge_text=(255, 255, 255),
-        text_primary=(255, 255, 255),
-        text_secondary=(203, 188, 210),
-        is_dark=True,
+    "pro_studio": DesignTheme(
+        key="pro_studio",
+        label="🔬 Ofis, Kablo & Laboratuvar (Pro)",
+        backdrop_file="hero_pro_studio.jpg",
+        is_integrated_hero=True,
+        headline_prefix="Kalıcı Profesyonel Baskı",
+        subtitle_default="8-10 yıl solmayan endüstriyel & ofis etiketleme",
+        accent=NIIMBOT_CORAL,
         ai_backdrop_prompt=(
-            "High-fashion dark studio campaign background with dramatic coral-rose and warm amber soft spotlight, "
-            "smooth matte charcoal velvet gradient, modern e-commerce launch mood, "
-            "NO text, NO letters, NO logos, NO products."
+            "Official NIIMBOT industrial pro studio photo: slate-blue 300 DPI thermal transfer label printer on "
+            "brushed aluminum desk printing a crisp waterproof label, clear glass vial & coiled white cable at edges, "
+            "clean cool light grey upper 40% space, NO text, NO logos."
         ),
     ),
 }
 
+LEGACY_THEME_ALIASES: dict[str, str] = {
+    "editorial_cream": "boutique_marble",
+    "midnight_pro": "pro_studio",
+    "nordic_mint": "kitchen_sunlit",
+    "space_blue": "plinth_studio",
+    "campaign_coral": "boutique_marble",
+}
+
 
 def pick_theme_for_product(product: Product | None, fmt: ContentFormat, requested: str = "auto") -> DesignTheme:
-    if requested in DESIGN_THEMES:
-        return DESIGN_THEMES[requested]
-    if fmt == ContentFormat.STORY and product and product.discount_percent >= 18:
-        return DESIGN_THEMES["campaign_coral"]
+    normalized = LEGACY_THEME_ALIASES.get(requested, requested)
+    if normalized in DESIGN_THEMES:
+        return DESIGN_THEMES[normalized]
     if product:
         s = product.series.upper()
         name_low = turkish_lower(product.name)
-        if s in ("N1",) or "altın" in name_low or "kurdele" in name_low:
-            return DESIGN_THEMES["editorial_cream"]
-        if s in ("B21_PRO", "M2_H"):
-            return DESIGN_THEMES["midnight_pro"]
-        if s == "B21S" or "yeşil" in name_low or "nane" in name_low or s == "D11":
-            return DESIGN_THEMES["nordic_mint"]
-        if s in ("B1", "B4") or "mavi" in name_low:
-            return DESIGN_THEMES["space_blue"]
-    return DESIGN_THEMES["midnight_pro"]
-
-
-BUNDLED_FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
+        if s == "N1" or "kurdele" in name_low or "altın" in name_low or "şeffaf" in name_low:
+            return DESIGN_THEMES["boutique_marble"]
+        if s == "B21_PRO":
+            return DESIGN_THEMES["journal_cozy"]
+        if s in ("M2_H", "B4"):
+            return DESIGN_THEMES["pro_studio"]
+        if s in ("B21S", "D11") or "nane" in name_low or "yeşil" in name_low:
+            return DESIGN_THEMES["kitchen_sunlit"]
+        if s == "B1":
+            return DESIGN_THEMES["plinth_studio"]
+    return DESIGN_THEMES["kitchen_sunlit"]
 
 
 def _load_font(size: int, style: str = "regular") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """Gömülü Montserrat (display) ve Inter (ui) font yükleyici (tam Türkçe destekli)."""
     candidates_map = {
         "display_black": [
             str(BUNDLED_FONTS_DIR / "Montserrat-Black.otf"),
@@ -235,102 +203,88 @@ def _format_tr_price(price: float) -> str:
     return f"{whole} TL"
 
 
-def _clean_headline(raw: str, product: Product | None = None) -> str:
-    cleaned = re.sub(r"^(?:Slayt|Sahne|Story)\s*\d+\s*(?:\([^)]*\))?\s*:\s*", "", raw, flags=re.IGNORECASE).strip()
-    cleaned = re.sub(r"\s*\([^)]*\)", "", cleaned).strip()
-    if len(cleaned) <= 46:
-        return cleaned
-    # İki nokta veya tire varsa güçlü ilk kısmı veya model odaklı kısa başlığı al
-    for sep in (" — ", " - ", ": "):
-        if sep in cleaned:
-            left, right = [s.strip() for s in cleaned.split(sep, 1)]
-            if 14 <= len(left) <= 44:
-                return left
-            if 14 <= len(right) <= 44:
-                return right
-    if product:
-        spec = PRINTER_SPECS.get(product.series)
-        short = spec.display_name.split("(")[0].strip() if spec else product.series
-        return f"Mürekkepsiz Düzen: {short}"
-    return cleaned[:46].rsplit(" ", 1)[0].rstrip(" ,;:-")
+def _crop_fill(img: Image.Image, target_w: int, target_h: int) -> Image.Image:
+    src_ratio = img.width / max(img.height, 1)
+    tgt_ratio = target_w / max(target_h, 1)
+    if src_ratio > tgt_ratio:
+        new_h = target_h
+        new_w = int(target_h * src_ratio)
+    else:
+        new_w = target_w
+        new_h = int(target_w / src_ratio)
+    resized = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    left = (new_w - target_w) // 2
+    top = (new_h - target_h) // 2
+    return resized.crop((left, top, left + target_w, top + target_h)).convert("RGBA")
 
 
-def _create_gradient_bg(width: int, height: int, theme: DesignTheme) -> Image.Image:
-    """Pürüzsüz dikey gradyan + stüdyo ışık halesi + ince mimari nokta dokusu."""
-    base = Image.new("RGBA", (width, height))
-    # Hızlı 1px şerit gradyan üretip yatay genişlet
-    strip = Image.new("RGB", (1, height))
-    px = strip.load()
-    r1, g1, b1 = theme.bg_top
-    r2, g2, b2 = theme.bg_bottom
-    for y in range(height):
-        t = y / max(height - 1, 1)
-        px[0, y] = (
-            int(r1 + (r2 - r1) * t),
-            int(g1 + (g2 - g1) * t),
-            int(b1 + (b2 - b1) * t),
-        )
-    base.paste(strip.resize((width, height), Image.Resampling.NEAREST))
-
-    # Ambient radial spotlight (üst-sağ ve orta-alt stüdyo ışıltısı)
-    glow_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(glow_layer)
-    gr, gg, gb = theme.glow_color
-    alpha_main = 62 if theme.is_dark else 42
-    gdraw.ellipse(
-        [int(width * 0.48), int(-height * 0.12), int(width * 1.25), int(height * 0.45)],
-        fill=(gr, gg, gb, alpha_main),
-    )
-    gdraw.ellipse(
-        [int(-width * 0.18), int(height * 0.48), int(width * 0.85), int(height * 1.05)],
-        fill=(theme.accent_2[0], theme.accent_2[1], theme.accent_2[2], 38 if theme.is_dark else 26),
-    )
-    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=int(width * 0.14)))
-    base = Image.alpha_composite(base, glow_layer)
-
-    # İnce mimari nokta deseni (sağ üst & sol alt köşe vurgusu)
-    dots = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    ddraw = ImageDraw.Draw(dots)
-    dot_col = (255, 255, 255, 20) if theme.is_dark else (15, 23, 42, 18)
-    step = 34
-    for gx in range(width - 260, width - 48, step):
-        for gy in range(150, 360, step):
-            ddraw.ellipse([gx - 2, gy - 2, gx + 2, gy + 2], fill=dot_col)
-    base = Image.alpha_composite(base, dots)
-    return base
-
-
-def _draw_shadowed_card(
+def _blend_white_bg_product_multiply(
     canvas: Image.Image,
-    box: tuple[int, int, int, int],
-    radius: int,
-    fill: tuple[int, int, int],
-    border: tuple[int, int, int] | None = None,
-    shadow_alpha: int = 48,
-    shadow_offset_y: int = 16,
-    shadow_blur: int = 28,
+    product_rgb: Image.Image,
+    center_x: int,
+    center_y: int,
+    max_w: int,
+    max_h: int,
 ) -> None:
-    x0, y0, x1, y1 = box
-    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(shadow)
-    sdraw.rounded_rectangle(
-        [x0 + 2, y0 + shadow_offset_y, x1 + 2, y1 + shadow_offset_y],
-        radius=radius,
-        fill=(0, 0, 0, shadow_alpha),
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=shadow_blur))
-    canvas.alpha_composite(shadow)
+    """Beyaz zeminli stüdyo ürün fotoğrafını `multiply` ile SIFIR kesim izi bırakarak harmanlar.
 
-    card_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    cdraw = ImageDraw.Draw(card_layer)
-    cdraw.rounded_rectangle(
-        box,
-        radius=radius,
-        fill=(*fill, 245),
-        outline=(*border, 220) if border else None,
-        width=2 if border else 0,
-    )
-    canvas.alpha_composite(card_layer)
+    Saf beyaz (#FFFFFF) tamamen görünmez olurken, ürünün kendi gerçek zemin gölgesi
+    doğal olarak alttaki beyaz podyum veya beyaz stüdyo yüzeyine işler.
+    """
+    prod = product_rgb.convert("RGB")
+    # Dış saf beyaz boşluğu kırp
+    inverted = ImageChops.invert(prod)
+    bbox = inverted.point(lambda v: 255 if v > 8 else 0).getbbox()
+    if bbox:
+        pad = 24
+        prod = prod.crop((
+            max(0, bbox[0] - pad),
+            max(0, bbox[1] - pad),
+            min(prod.width, bbox[2] + pad),
+            min(prod.height, bbox[3] + pad),
+        ))
+
+    prod.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+    pw, ph = prod.size
+    x0 = max(0, min(canvas.width - pw, center_x - pw // 2))
+    y0 = max(0, min(canvas.height - ph, center_y - ph // 2))
+
+    # Hafif beyaz kenar sönümleme maskesi (dikdörtgen sınır çizgisi asla görünmesin)
+    edge_mask = Image.new("L", (pw, ph), 255)
+    mdraw = ImageDraw.Draw(edge_mask)
+    fade = 18
+    for i in range(fade):
+        val = int(255 * (i / fade))
+        mdraw.rectangle([i, i, pw - 1 - i, ph - 1 - i], outline=val)
+
+    bg_patch = canvas.crop((x0, y0, x0 + pw, y0 + ph)).convert("RGB")
+    multiplied = ImageChops.multiply(bg_patch, prod)
+    blended = Image.composite(multiplied, bg_patch, edge_mask).convert("RGBA")
+    canvas.paste(blended, (x0, y0))
+
+
+def _add_soft_top_scrim(canvas: Image.Image, height_ratio: float = 0.36, light: bool = True, strength: int = 125) -> None:
+    w, h = canvas.size
+    scrim_h = int(h * height_ratio)
+    strip = Image.new("RGBA", (1, scrim_h))
+    px = strip.load()
+    col = (255, 255, 255) if light else (15, 18, 24)
+    for y in range(scrim_h):
+        t = 1.0 - (y / max(scrim_h - 1, 1))
+        px[0, y] = (*col, int(strength * (t ** 1.55)))
+    canvas.alpha_composite(strip.resize((w, scrim_h), Image.Resampling.NEAREST), dest=(0, 0))
+
+
+def _add_soft_bottom_scrim(canvas: Image.Image, height_ratio: float = 0.20, light: bool = False, strength: int = 100) -> None:
+    w, h = canvas.size
+    scrim_h = int(h * height_ratio)
+    strip = Image.new("RGBA", (1, scrim_h))
+    px = strip.load()
+    col = (255, 255, 255) if light else (15, 18, 24)
+    for y in range(scrim_h):
+        t = y / max(scrim_h - 1, 1)
+        px[0, y] = (*col, int(strength * (t ** 1.7)))
+    canvas.alpha_composite(strip.resize((w, scrim_h), Image.Resampling.NEAREST), dest=(0, h - scrim_h))
 
 
 def _draw_pill(
@@ -341,9 +295,9 @@ def _draw_pill(
     bg: tuple[int, int, int],
     fg: tuple[int, int, int],
     font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
-    pad_x: int = 24,
-    pad_y: int = 12,
-    border: tuple[int, int, int] | None = None,
+    pad_x: int = 28,
+    pad_y: int = 14,
+    alpha: int = 248,
 ) -> tuple[int, int]:
     draw = ImageDraw.Draw(canvas)
     bbox = draw.textbbox((0, 0), text, font=font)
@@ -351,144 +305,54 @@ def _draw_pill(
     w = tw + pad_x * 2
     h = th + pad_y * 2
     layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ldraw = ImageDraw.Draw(layer)
-    ldraw.rounded_rectangle(
-        [x, y, x + w, y + h],
-        radius=h // 2,
-        fill=(*bg, 245),
-        outline=(*border, 200) if border else None,
-        width=2 if border else 0,
-    )
+    ImageDraw.Draw(layer).rounded_rectangle([x, y, x + w, y + h], radius=h // 2, fill=(*bg, alpha))
     canvas.alpha_composite(layer)
     draw = ImageDraw.Draw(canvas)
     draw.text((x + pad_x - bbox[0], y + pad_y - bbox[1]), text, fill=fg, font=font)
     return w, h
 
 
-def _draw_vector_printer_showcase(
-    canvas: Image.Image,
-    stage_box: tuple[int, int, int, int],
-    product: Product | None,
-    theme: DesignTheme,
-) -> None:
-    """Gerçek ürün fotoğrafı yoksa ürün rengine uygun 3D gölgeli Niimbot yazıcı illüstrasyonu çizer."""
-    x0, y0, x1, y1 = stage_box
-    cx = (x0 + x1) // 2
-    cy = (y0 + y1) // 2 + 28
-
-    name_low = turkish_lower(product.name) if product else ""
-    series = product.series.upper() if product else "B21S"
-
-    # Cihaz gövde rengi seçimi
-    if "nane" in name_low or "yeşil" in name_low:
-        body_col = (128, 198, 173)
-        body_dark = (88, 162, 138)
-        trim_col = (232, 246, 240)
-    elif "mavi" in name_low or series in ("B1", "M2_H", "B4"):
-        body_col = (52, 92, 158)
-        body_dark = (34, 64, 118)
-        trim_col = (186, 214, 250)
-    elif "siyah" in name_low:
-        body_col = (38, 43, 56)
-        body_dark = (20, 24, 34)
-        trim_col = (148, 163, 184)
-    elif "beyaz" in name_low or series in ("B21_PRO", "N1", "D11"):
-        body_col = (244, 246, 250)
-        body_dark = (206, 213, 225)
-        trim_col = (180, 140, 62) if series == "N1" else (14, 165, 233)
-    else:
-        body_col = (94, 146, 196)
-        body_dark = (62, 104, 152)
-        trim_col = (226, 238, 252)
-
-    # Üstten çıkan termal etiket şeridi (barkod + NIIMBOT baskısı)
-    label_w, label_h = 200, 145
-    lx0, ly0 = cx - label_w // 2, cy - 205
-    _draw_shadowed_card(
-        canvas,
-        (lx0, ly0, lx0 + label_w, ly0 + label_h),
-        radius=14,
-        fill=(255, 255, 255),
-        border=(220, 226, 234),
-        shadow_alpha=36,
-        shadow_offset_y=8,
-        shadow_blur=14,
-    )
+def _draw_niimbot_wordmark(canvas: Image.Image, x: int, y: int, sub_label: str = "TÜRKİYE", light_text: bool = False) -> None:
     draw = ImageDraw.Draw(canvas)
-    f_lbl = _load_font(22, "display_bold")
-    f_sub = _load_font(16, "semibold")
-    draw.text((lx0 + 24, ly0 + 18), "NIIMBOT", fill=(15, 23, 42), font=f_lbl)
-    sub_txt = f"{series.replace('_', ' ')} • HD"
-    draw.text((lx0 + 24, ly0 + 48), sub_txt, fill=theme.accent, font=f_sub)
-    # Barkod çizgileri
-    bx = lx0 + 24
-    for idx, bw in enumerate((4, 2, 6, 3, 2, 5, 2, 7, 3, 2, 5, 4, 2, 6, 3, 4)):
-        if bx + bw < lx0 + label_w - 22:
-            draw.rectangle([bx, ly0 + 78, bx + bw, ly0 + 114], fill=(15, 23, 42))
-            bx += bw + (4 if idx % 2 == 0 else 5)
+    f_logo = _load_font(28, "display_black")
+    f_sub = _load_font(20, "semibold")
+    draw.text((x, y), "NIIMBOT", fill=NIIMBOT_CORAL, font=f_logo)
+    lw = draw.textbbox((0, 0), "NIIMBOT", font=f_logo)[2]
+    sub_col = (242, 244, 248) if light_text else NIIMBOT_MUTED
+    draw.text((x + lw + 12, y + 6), sub_label, fill=sub_col, font=f_sub)
 
-    # Yazıcı ana gövdesi (retro-modern Niimbot formu)
-    pw, ph = 350, 230
-    px0, py0 = cx - pw // 2, cy - 80
-    px1, py1 = px0 + pw, py0 + ph
 
-    # Yumuşak zemin gölgesi
-    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse([px0 + 18, py1 - 16, px1 - 18, py1 + 42], fill=(0, 0, 0, 88))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=22))
-    canvas.alpha_composite(shadow)
-
-    # Alt derinlik katmanı + üst gövde
+def _draw_carousel_dots(canvas: Image.Image, right_x: int, cy: int, total: int, active_idx: int, light: bool = False) -> None:
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle([px0, py0 + 10, px1, py1 + 10], radius=56, fill=body_dark)
-    draw.rounded_rectangle([px0, py0, px1, py1], radius=56, fill=body_col, outline=trim_col, width=4)
-
-    # Üst kağıt çıkış yarığı
-    draw.rounded_rectangle([cx - 115, py0 + 16, cx + 115, py0 + 28], radius=6, fill=(25, 32, 46))
-
-    # Ön retro detaylar: metalik marka şeridi + güç halkası + LED
-    draw.rounded_rectangle([px0 + 36, py0 + 62, px1 - 36, py0 + 166], radius=28, fill=body_dark)
-    draw.rounded_rectangle([px0 + 42, py0 + 68, px1 - 42, py0 + 160], radius=24, fill=body_col)
-
-    # Sol güç düğmesi halkası
-    btn_cx, btn_cy = px0 + 96, py0 + 114
-    draw.ellipse([btn_cx - 26, btn_cy - 26, btn_cx + 26, btn_cy + 26], fill=trim_col)
-    draw.ellipse([btn_cx - 18, btn_cy - 18, btn_cx + 18, btn_cy + 18], fill=body_dark)
-    draw.ellipse([btn_cx - 6, btn_cy - 6, btn_cx + 6, btn_cy + 6], fill=(56, 189, 248))
-
-    # Sağda NIIMBOT kabartma logosu
-    f_hw = _load_font(30, "display_black")
-    logo_col = (15, 23, 42) if sum(body_col) > 480 else (255, 255, 255)
-    draw.text((px0 + 144, py0 + 96), "NIIMBOT", fill=logo_col, font=f_hw)
+    dot_gap = 18
+    start_x = right_x - (total - 1) * dot_gap - 24
+    for i in range(total):
+        cx = start_x + i * dot_gap
+        if i == active_idx:
+            draw.rounded_rectangle([cx - 10, cy - 5, cx + 10, cy + 5], radius=5, fill=NIIMBOT_CORAL)
+        else:
+            col = (255, 255, 255, 170) if light else (29, 29, 31, 85)
+            layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+            ImageDraw.Draw(layer).ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=col)
+            canvas.alpha_composite(layer)
 
 
-def _draw_feature_icon(canvas: Image.Image, cx: int, cy: int, kind: str, color: tuple[int, int, int]) -> None:
-    """Bento kartları için keskin geometrik vektör ikonları çizer."""
-    draw = ImageDraw.Draw(canvas)
-    r = 26
-    if kind == "dpi":
-        draw.rounded_rectangle([cx - r, cy - r, cx + r, cy + r], radius=12, outline=color, width=4)
-        f_hd = _load_font(22, "display_black")
-        bbox = draw.textbbox((0, 0), "HD", font=f_hd)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text((cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]), "HD", fill=color, font=f_hd)
-    elif kind == "width":
-        draw.rounded_rectangle([cx - 28, cy - 14, cx + 28, cy + 14], radius=6, outline=color, width=4)
-        for dx in (-16, -6, 4, 14):
-            draw.line([(cx + dx, cy - 14), (cx + dx, cy - 2)], fill=color, width=3)
-    elif kind == "inkless":
-        draw.polygon([(cx + 4, cy - 24), (cx - 14, cy + 2), (cx + 1, cy + 2), (cx - 6, cy + 24), (cx + 16, cy - 4), (cx + 1, cy - 4)], fill=color)
-    else:  # shield / durability
-        draw.polygon(
-            [(cx, cy - 24), (cx + 20, cy - 14), (cx + 16, cy + 10), (cx, cy + 24), (cx - 16, cy + 10), (cx - 20, cy - 14)],
-            outline=color,
-            width=4,
-        )
-        draw.line([(cx - 8, cy), (cx - 2, cy + 7), (cx + 10, cy - 7)], fill=color, width=4)
+def _build_editorial_copy(draft: ContentDraft, product: Product | None, theme: DesignTheme) -> tuple[str, str]:
+    if product:
+        spec = PRINTER_SPECS.get(product.series)
+        model_short = spec.display_name.split("(")[0].strip() if spec else product.series.replace("_", " ")
+        headline = f"{model_short}\n{theme.headline_prefix}"
+        if spec:
+            subtitle = f"{spec.print_tech.split('(')[0].strip()}  •  {spec.dpi} DPI  •  {spec.width_range_mm}"
+        else:
+            subtitle = theme.subtitle_default
+        return headline, subtitle
+    clean_title = re.sub(r"\s*\([^)]*\)", "", draft.title).strip()[:36]
+    return clean_title, theme.subtitle_default
 
 
 class VisualTemplateAgent:
-    """Stüdyo kalitesinde çok slaytlı Instagram görsel tasarım ajanı."""
+    """@niimbot global fotoğraf & minimalist editorial tasarım ajanı."""
 
     def __init__(self, output_dir: Path, gemini_api_key: str = "") -> None:
         self.output_dir = output_dir
@@ -497,34 +361,20 @@ class VisualTemplateAgent:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.gemini_api_key = gemini_api_key
 
-    def _fetch_product_image(self, image_url: str) -> Image.Image | None:
-        if not image_url or not image_url.startswith(("http://", "https://")):
-            return None
-        key = hashlib.md5(image_url.encode("utf-8")).hexdigest()[:12]
-        cached = self.cache_dir / f"{key}.png"
-        if cached.exists():
-            try:
-                return Image.open(cached).convert("RGBA")
-            except OSError:
-                pass
-        try:
-            req = urllib.request.Request(
-                image_url,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; NiimbotTurkiye-AIAgent/0.3)"},
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                raw = resp.read()
-            im = Image.open(io.BytesIO(raw)).convert("RGBA")
-            im.save(cached, format="PNG")
-            return im
-        except (urllib.error.URLError, OSError, ValueError):
-            return None
+    def _load_backdrop_photo(self, theme: DesignTheme, width: int, height: int, use_ai_backdrop: bool = False) -> tuple[Image.Image, bool]:
+        if use_ai_backdrop and self.gemini_api_key:
+            ai_bg = self._try_gemini_image_backdrop(theme, width, height)
+            if ai_bg is not None:
+                return ai_bg, True
 
-    def _generate_ai_backdrop(self, theme: DesignTheme, width: int, height: int) -> Image.Image | None:
-        """GEMINI_API_KEY varsa metinsiz fotogerçekçi stüdyo arka planı üretir."""
-        if not self.gemini_api_key:
-            return None
-        for model in ("gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"):
+        local_path = BACKDROPS_DIR / theme.backdrop_file
+        if local_path.exists():
+            with Image.open(local_path) as im:
+                return _crop_fill(im, width, height), False
+        return Image.new("RGBA", (width, height), (245, 247, 250, 255)), False
+
+    def _try_gemini_image_backdrop(self, theme: DesignTheme, width: int, height: int) -> Image.Image | None:
+        for model in ("gemini-3.1-flash-lite-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image"):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={self.gemini_api_key}"
             payload: dict[str, Any] = {
                 "contents": [{"parts": [{"text": theme.ai_backdrop_prompt}]}],
@@ -543,460 +393,308 @@ class VisualTemplateAgent:
                 for part in parts:
                     inline = part.get("inlineData") or part.get("inline_data")
                     if inline and inline.get("data"):
-                        raw = base64.b64decode(inline["data"])
-                        bg = Image.open(io.BytesIO(raw)).convert("RGBA")
-                        # En-boy oranını koruyarak hedef boyuta crop-fill yap
-                        bg_ratio = bg.width / bg.height
-                        tgt_ratio = width / height
-                        if bg_ratio > tgt_ratio:
-                            new_h = height
-                            new_w = int(height * bg_ratio)
-                        else:
-                            new_w = width
-                            new_h = int(width / bg_ratio)
-                        bg = bg.resize((new_w, new_h), Image.Resampling.LANCZOS)
-                        left = (new_w - width) // 2
-                        top = (new_h - height) // 2
-                        bg = bg.crop((left, top, left + width, top + height))
-                        # Tipografi okunabilirliği için yumuşak renk örtüsü ekle
-                        tint = (*theme.bg_top, 145 if theme.is_dark else 135)
-                        overlay = Image.new("RGBA", (width, height), tint)
-                        return Image.alpha_composite(bg, overlay)
+                        im = Image.open(io.BytesIO(base64.b64decode(inline["data"])))
+                        return _crop_fill(im, width, height)
             except (urllib.error.URLError, KeyError, IndexError, ValueError, OSError):
                 continue
         return None
 
-    def _prepare_canvas(
-        self,
-        width: int,
-        height: int,
-        theme: DesignTheme,
-        use_ai_backdrop: bool = False,
-    ) -> tuple[Image.Image, bool]:
-        if use_ai_backdrop:
-            ai_bg = self._generate_ai_backdrop(theme, width, height)
-            if ai_bg is not None:
-                return ai_bg, True
-        return _create_gradient_bg(width, height, theme), False
+    def _load_white_bg_product_photo(self, product: Product | None) -> Image.Image | None:
+        """Beyaz zeminli resmi niimbotturkiye.com ürün fotoğrafını (veya fotogerçekçi stüdyo yedeğini) döndürür."""
+        if product and product.image_url and product.image_url.startswith(("http://", "https://")):
+            key = hashlib.md5(product.image_url.encode("utf-8")).hexdigest()[:12]
+            cached = self.cache_dir / f"raw_{key}.jpg"
+            if cached.exists():
+                try:
+                    return Image.open(cached).convert("RGB")
+                except OSError:
+                    pass
+            try:
+                req = urllib.request.Request(
+                    product.image_url,
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; NiimbotTurkiye-AIAgent/0.5)"},
+                )
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    raw = resp.read()
+                im = Image.open(io.BytesIO(raw)).convert("RGB")
+                im.save(cached, format="JPEG", quality=92)
+                return im
+            except (urllib.error.URLError, OSError, ValueError):
+                pass
 
-    def _place_product_stage(
-        self,
-        canvas: Image.Image,
-        stage_box: tuple[int, int, int, int],
-        product: Product | None,
-        theme: DesignTheme,
-    ) -> None:
-        x0, y0, x1, y1 = stage_box
-        # Stüdyo podyum kartı
-        _draw_shadowed_card(
-            canvas,
-            stage_box,
-            radius=40,
-            fill=(255, 255, 255) if not theme.is_dark else theme.surface,
-            border=theme.border,
-            shadow_alpha=54 if theme.is_dark else 26,
-            shadow_offset_y=20,
-            shadow_blur=34,
-        )
-
-        # Podyum içi yumuşak ışık halesi
-        inner_glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-        rx, ry = int((x1 - x0) * 0.36), int((y1 - y0) * 0.36)
-        ImageDraw.Draw(inner_glow).ellipse(
-            [cx - rx, cy - ry, cx + rx, cy + ry],
-            fill=(*theme.glow_color, 44 if theme.is_dark else 28),
-        )
-        inner_glow = inner_glow.filter(ImageFilter.GaussianBlur(radius=45))
-        canvas.alpha_composite(inner_glow)
-
-        # Gerçek ürün fotoğrafı varsa şık yuvarlatılmış çerçeveye yerleştir
-        prod_img = self._fetch_product_image(product.image_url) if product else None
-        if prod_img is not None:
-            pad = 42
-            max_w = (x1 - x0) - pad * 2
-            max_h = (y1 - y0) - pad * 2
-            prod_img.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
-            pw, ph = prod_img.size
-            px = x0 + ((x1 - x0) - pw) // 2
-            py = y0 + ((y1 - y0) - ph) // 2
-
-            # Yuvarlatılmış köşeli ürün fotoğrafı maskesi
-            mask = Image.new("L", (pw, ph), 0)
-            ImageDraw.Draw(mask).rounded_rectangle([0, 0, pw, ph], radius=28, fill=255)
-            framed = Image.new("RGBA", (pw, ph), (255, 255, 255, 255))
-            framed.paste(prod_img, (0, 0), prod_img)
-            framed.putalpha(ImageChops.multiply(framed.getchannel("A"), mask))
-
-            # Fotoğraf gölgesi
-            sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            ImageDraw.Draw(sh).rounded_rectangle([px + 2, py + 14, px + pw + 2, py + ph + 14], radius=28, fill=(0, 0, 0, 52))
-            sh = sh.filter(ImageFilter.GaussianBlur(radius=22))
-            canvas.alpha_composite(sh)
-            canvas.alpha_composite(framed, dest=(px, py))
+        name_low = turkish_lower(product.name) if product else ""
+        series = product.series.upper() if product else "B21S"
+        if "nane" in name_low or "yeşil" in name_low or series == "B21S":
+            fallback_file = BACKDROPS_DIR / "printer_mint.jpg"
+        elif "mavi" in name_low or series in ("B1", "M2_H", "B4"):
+            fallback_file = BACKDROPS_DIR / "printer_blue.jpg"
         else:
-            _draw_vector_printer_showcase(canvas, stage_box, product, theme)
+            fallback_file = BACKDROPS_DIR / "printer_white.jpg"
 
-        # Sağ alt köşeye zarif teknik etiket rozeti
-        if product:
-            spec = PRINTER_SPECS.get(product.series)
-            chip_txt = f"{spec.dpi} DPI  •  {spec.width_range_mm}" if spec else product.category
-            f_chip = _load_font(22, "semibold")
-            tmp_d = ImageDraw.Draw(canvas)
-            bw = tmp_d.textbbox((0, 0), chip_txt, font=f_chip)[2]
-            _draw_pill(
-                canvas,
-                x1 - bw - 74,
-                y1 - 68,
-                chip_txt,
-                bg=theme.surface_alt if theme.is_dark else (15, 23, 42),
-                fg=(255, 255, 255),
-                font=f_chip,
-                pad_x=22,
-                pad_y=11,
-                border=theme.accent if theme.is_dark else None,
-            )
+        if fallback_file.exists():
+            with Image.open(fallback_file) as im:
+                return im.convert("RGB")
+        return None
 
-    def _draw_header_bar(self, canvas: Image.Image, width: int, top_y: int, theme: DesignTheme, right_label: str) -> None:
-        draw = ImageDraw.Draw(canvas)
-        f_brand = _load_font(26, "display_black")
-        f_right = _load_font(20, "semibold")
-        draw.text((72, top_y + 10), "NIIMBOT", fill=theme.accent, font=f_brand)
-        niim_w = draw.textbbox((0, 0), "NIIMBOT", font=f_brand)[2]
-        draw.text((72 + niim_w + 12, top_y + 10), "TÜRKİYE", fill=theme.text_primary, font=f_brand)
-
-        rw = draw.textbbox((0, 0), right_label, font=f_right)[2]
-        _draw_pill(
-            canvas,
-            width - 72 - rw - 40,
-            top_y + 2,
-            right_label,
-            bg=theme.surface,
-            fg=theme.text_secondary,
-            font=f_right,
-            pad_x=20,
-            pad_y=10,
-            border=theme.border,
-        )
-
-    def _render_slide_1_hero(
+    def _render_slide_1_editorial_hero(
         self,
         draft: ContentDraft,
         product: Product | None,
         theme: DesignTheme,
         width: int,
         height: int,
-        slide_indicator: str,
+        total_slides: int,
         use_ai_backdrop: bool,
     ) -> tuple[Image.Image, bool]:
-        canvas, ai_used = self._prepare_canvas(width, height, theme, use_ai_backdrop=use_ai_backdrop)
+        canvas, ai_used = self._load_backdrop_photo(theme, width, height, use_ai_backdrop=use_ai_backdrop)
         is_tall = height > 1500
-        top_y = 140 if is_tall else 64
-        self._draw_header_bar(canvas, width, top_y, theme, "RESMİ DİSTRİBÜTÖR")
+        _add_soft_top_scrim(canvas, height_ratio=0.38, light=True, strength=135)
+        _add_soft_bottom_scrim(canvas, height_ratio=0.16, light=False, strength=95)
 
-        # Üst rozetler (indirim / yeni / kategori)
-        pill_y = top_y + 84
-        f_pill = _load_font(24, "bold")
-        px = 72
+        # Beyaz basamaklı stüdyo podyumu (entegre değilse) -> ürünü sıfır iz bırakan multiply ile yerleştir!
+        if not theme.is_integrated_hero and not ai_used:
+            prod_photo = self._load_white_bg_product_photo(product)
+            if prod_photo is not None:
+                center_y = int(height * (0.50 if is_tall else 0.56))
+                _blend_white_bg_product_multiply(
+                    canvas,
+                    prod_photo,
+                    center_x=width // 2,
+                    center_y=center_y,
+                    max_w=int(width * 0.50),
+                    max_h=int(height * (0.32 if is_tall else 0.40)),
+                )
+
+        top_y = 148 if is_tall else 62
+        _draw_niimbot_wordmark(canvas, 72, top_y, "TÜRKİYE", light_text=False)
+
         if product and product.discount_percent > 0:
-            pw, _ = _draw_pill(canvas, px, pill_y, f"%{product.discount_percent} İNDİRİM", theme.badge_bg, theme.badge_text, f_pill)
-            px += pw + 14
-        if product and product.is_new:
-            pw, _ = _draw_pill(canvas, px, pill_y, "YENİ MODEL", theme.accent, (255, 255, 255), f_pill)
-            px += pw + 14
-        if px == 72:
-            _draw_pill(canvas, px, pill_y, draft.format.value.upper(), theme.accent, (255, 255, 255), f_pill)
+            f_disc = _load_font(20, "bold")
+            disc_txt = f"%{product.discount_percent} İNDİRİM"
+            dw = ImageDraw.Draw(canvas).textbbox((0, 0), disc_txt, font=f_disc)[2]
+            _draw_pill(canvas, width - 72 - dw - 44, top_y - 4, disc_txt, NIIMBOT_CORAL, (255, 255, 255), f_disc, pad_x=22, pad_y=10)
 
-        # Editorial büyük başlık (Montserrat ExtraBold)
-        headline = _clean_headline(draft.hook, product=product)
-        f_title = _load_font(62 if is_tall else 56, "display_black")
+        headline, subtitle = _build_editorial_copy(draft, product, theme)
         draw = ImageDraw.Draw(canvas)
-        hy = pill_y + 78
-        for line in textwrap.wrap(headline, width=21)[:3]:
-            draw.text((72, hy), line, fill=theme.text_primary, font=f_title)
-            hy += 74 if is_tall else 68
+        f_head = _load_font(62 if is_tall else 56, "display_black")
+        f_sub = _load_font(26, "regular")
+        hy = top_y + 72
+        for line in headline.splitlines()[:2]:
+            draw.text((72, hy), line, fill=NIIMBOT_CHARCOAL, font=f_head)
+            hy += 74 if is_tall else 66
+        draw.text((72, hy + 10), subtitle, fill=NIIMBOT_MUTED, font=f_sub)
 
-        # Alt başlık (kısa model adı)
-        if product:
-            spec = PRINTER_SPECS.get(product.series)
-            subtitle = spec.display_name if spec else product.name[:44]
-            f_sub = _load_font(28, "regular")
-            draw.text((72, hy + 10), subtitle, fill=theme.text_secondary, font=f_sub)
-            hy += 56
-
-        # Ürün vitrini
-        stage_top = max(hy + 22, 540 if is_tall else 470)
-        stage_bottom = height - (320 if is_tall else 195)
-        self._place_product_stage(canvas, (72, stage_top, width - 72, stage_bottom), product, theme)
-
-        # Alt fiyat + kaydır şeridi
-        footer_y = height - (235 if is_tall else 142)
-        if product:
-            f_price = _load_font(54, "display_black")
-            price_str = _format_tr_price(product.price_try)
-            draw = ImageDraw.Draw(canvas)
-            draw.text((72, footer_y), price_str, fill=theme.text_primary, font=f_price)
-            if product.original_price_try and product.original_price_try > product.price_try:
-                f_old = _load_font(28, "regular")
-                old_str = _format_tr_price(product.original_price_try)
-                pw_main = draw.textbbox((0, 0), price_str, font=f_price)[2]
-                ox, oy = 72 + pw_main + 20, footer_y + 18
-                draw.text((ox, oy), old_str, fill=theme.text_secondary, font=f_old)
-                ow = draw.textbbox((0, 0), old_str, font=f_old)[2]
-                draw.line([(ox - 2, oy + 16), (ox + ow + 2, oy + 16)], fill=theme.badge_bg, width=3)
-
-        f_ind = _load_font(24, "bold")
-        iw = ImageDraw.Draw(canvas).textbbox((0, 0), slide_indicator, font=f_ind)[2]
+        bot_y = height - (175 if is_tall else 118)
+        cta_txt = f"{_format_tr_price(product.price_try)}  •  niimbotturkiye.com" if product else "niimbotturkiye.com"
         _draw_pill(
             canvas,
-            width - 72 - iw - 44,
-            footer_y + 6,
-            slide_indicator,
-            bg=theme.accent,
+            72,
+            bot_y,
+            cta_txt,
+            bg=NIIMBOT_CHARCOAL,
             fg=(255, 255, 255),
-            font=f_ind,
-            pad_x=22,
-            pad_y=14,
+            font=_load_font(23, "semibold"),
+            pad_x=28,
+            pad_y=15,
+            alpha=235,
         )
-
-        # Story ise etkileşimli anket kartı dokunuşu (en altta güvenli alan üstünde)
-        if is_tall and draft.format == ContentFormat.STORY:
-            poll_y = height - 140
-            f_p = _load_font(22, "semibold")
-            draw = ImageDraw.Draw(canvas)
-            draw.text((72, poll_y), "niimbotturkiye.com  •  1 İş Gününde Kargo & Resmi Garanti", fill=theme.text_secondary, font=f_p)
+        if total_slides > 1:
+            _draw_carousel_dots(canvas, width - 72, bot_y + 28, total=total_slides, active_idx=0, light=True)
 
         return canvas, ai_used
 
-    def _render_slide_2_bento(
+    def _render_slide_2_minimal_specs(
         self,
         draft: ContentDraft,
         product: Product | None,
         theme: DesignTheme,
         width: int,
         height: int,
-        use_ai_backdrop: bool,
     ) -> Image.Image:
-        canvas, _ = self._prepare_canvas(width, height, theme, use_ai_backdrop=False)
-        top_y = 64
-        self._draw_header_bar(canvas, width, top_y, theme, "02 / 03")
+        """Slayt 2: Saf beyaz Apple / NIIMBOT teknik özet sayfası + multiply sıfır-iz ürün fotoğrafı."""
+        canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
+        _draw_niimbot_wordmark(canvas, 72, 62, "TÜRKİYE", light_text=False)
 
         spec = PRINTER_SPECS.get(product.series) if product else None
-        f_kicker = _load_font(24, "bold")
-        _draw_pill(canvas, 72, top_y + 84, "TEKNİK ÖZET", theme.surface_alt, theme.accent, f_kicker, border=theme.border)
-
-        f_title = _load_font(54, "display_black")
         draw = ImageDraw.Draw(canvas)
-        title_txt = f"{spec.display_name if spec else 'Öne Çıkanlar'}"
-        ty = top_y + 162
-        for line in textwrap.wrap(title_txt, width=22)[:2]:
-            draw.text((72, ty), line, fill=theme.text_primary, font=f_title)
-            ty += 66
+        draw.text((72, 138), "TEKNİK DETAYLAR", fill=NIIMBOT_CORAL, font=_load_font(22, "bold"))
+        model_name = spec.display_name.split("(")[0].strip() if spec else (product.series if product else "NIIMBOT")
+        draw.text((72, 174), model_name, fill=NIIMBOT_CHARCOAL, font=_load_font(58, "display_black"))
 
-        # 2x2 Bento Kartları
-        cards = [
-            (
-                "dpi",
-                f"{spec.dpi if spec else 300} DPI",
-                "Yüksek Baskı Netliği",
-                "Barkod, QR kod, ince logo ve metinlerde keskin sonuç.",
-            ),
-            (
-                "width",
-                spec.width_range_mm if spec else "20-50 mm",
-                "Etiket Genişliği",
-                "Kavanoz, fiyat, raf ve butik paketleme için ideal ölçü.",
-            ),
-            (
-                "inkless",
-                "RİBONLU" if (spec and "Transfer" in spec.print_tech) else "MÜREKKEPSİZ",
-                spec.print_tech.split("(")[0].strip() if spec else "Direkt Termal",
-                "Kartuş/toner masrafı olmadan telefonla anında tasarım.",
-            ),
-            (
-                "shield",
-                "SU & YAĞ",
-                "Yırtılmaz Etiket",
-                "Orijinal NFC çipli Niimbot rulolarıyla uzun ömürlü baskı.",
-            ),
+        # Üst-sağda gerçek niimbotturkiye.com ürün fotoğrafı (saf beyaz üzerinde multiply = %100 kusursuz!)
+        prod_photo = self._load_white_bg_product_photo(product)
+        if prod_photo is not None:
+            _blend_white_bg_product_multiply(canvas, prod_photo, width - 255, 285, 360, 340)
+
+        compat_line = (
+            "Renkli ribon desteği • 8-10 yıl solmayan baskı"
+            if (spec and spec.supports_color_print and "Transfer" in spec.print_tech)
+            else (
+                "Özel ruloyla kırmızı+siyah çift renk baskı"
+                if (spec and spec.supports_color_print)
+                else "Orijinal NFC çipli Niimbot rulolarla net siyah baskı"
+            )
+        )
+        rows = [
+            ("Baskı Teknolojisi", spec.print_tech if spec else "Mürekkepsiz Direkt Termal"),
+            ("Çözünürlük & Ölçü", f"{spec.dpi if spec else 300} DPI  •  {spec.width_range_mm if spec else '20-50 mm'}"),
+            ("Etiket Dayanıklılığı", "Yırtılmaz, suya ve yağa dayanıklı, BPA içermez"),
+            ("Renk & Uyumluluk", compat_line),
         ]
 
-        grid_top = ty + 36
-        gap = 28
-        card_w = (width - 144 - gap) // 2
-        card_h = 340
-        f_val = _load_font(38, "display_black")
-        f_lbl = _load_font(25, "bold")
-        f_desc = _load_font(22, "regular")
+        y = 510
+        f_k = _load_font(22, "semibold")
+        f_v = _load_font(30, "bold")
+        for label, value in rows:
+            draw.line([(72, y), (width - 72, y)], fill=NIIMBOT_HAIRLINE, width=2)
+            draw.text((72, y + 26), label.upper(), fill=NIIMBOT_MUTED, font=f_k)
+            vy = y + 60
+            for vline in textwrap.wrap(value, width=42)[:2]:
+                draw.text((72, vy), vline, fill=NIIMBOT_CHARCOAL, font=f_v)
+                vy += 38
+            y += 162
 
-        for idx, (icon_kind, val, lbl, desc) in enumerate(cards):
-            row, col = divmod(idx, 2)
-            cx0 = 72 + col * (card_w + gap)
-            cy0 = grid_top + row * (card_h + gap)
-            _draw_shadowed_card(
-                canvas,
-                (cx0, cy0, cx0 + card_w, cy0 + card_h),
-                radius=32,
-                fill=theme.surface,
-                border=theme.border,
-                shadow_alpha=40 if theme.is_dark else 20,
-                shadow_offset_y=12,
-                shadow_blur=20,
-            )
-            # İkon dairesi
-            icx, icy = cx0 + 62, cy0 + 62
-            icon_bg = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            ImageDraw.Draw(icon_bg).ellipse([icx - 38, icy - 38, icx + 38, icy + 38], fill=(*theme.accent, 34))
-            canvas.alpha_composite(icon_bg)
-            _draw_feature_icon(canvas, icx, icy, icon_kind, theme.accent)
-
-            draw = ImageDraw.Draw(canvas)
-            draw.text((cx0 + 30, cy0 + 118), val, fill=theme.text_primary, font=f_val)
-            draw.text((cx0 + 30, cy0 + 174), lbl, fill=theme.accent, font=f_lbl)
-            dy = cy0 + 216
-            for dline in textwrap.wrap(desc, width=28)[:3]:
-                draw.text((cx0 + 30, dy), dline, fill=theme.text_secondary, font=f_desc)
-                dy += 30
-
-        # Alt uyumluluk notu
-        note_y = grid_top + 2 * card_h + gap + 24
-        if note_y < height - 150:
-            _draw_shadowed_card(
-                canvas,
-                (72, note_y, width - 72, note_y + 110),
-                radius=26,
-                fill=theme.surface_alt,
-                border=theme.accent,
-                shadow_alpha=24,
-                shadow_offset_y=8,
-                shadow_blur=14,
-            )
-            draw = ImageDraw.Draw(canvas)
-            note_txt = spec.color_note if spec else "Orijinal NFC çipli Niimbot etiket ruloları ile tam uyumlu."
-            ny = note_y + 24
-            for nline in textwrap.wrap(note_txt, width=54)[:2]:
-                draw.text((104, ny), nline, fill=theme.text_primary, font=_load_font(23, "semibold"))
-                ny += 32
-
+        draw.line([(72, y), (width - 72, y)], fill=NIIMBOT_HAIRLINE, width=2)
+        bot_y = height - 114
+        draw.text((72, bot_y + 12), "niimbotturkiye.com  •  Yetkili Türkiye Distribütörü", fill=NIIMBOT_MUTED, font=_load_font(22, "regular"))
+        _draw_carousel_dots(canvas, width - 72, bot_y + 26, total=3, active_idx=1, light=False)
         return canvas
 
-    def _render_slide_3_cta(
+    def _render_slide_3_editorial_cta(
         self,
         draft: ContentDraft,
         product: Product | None,
         theme: DesignTheme,
         width: int,
         height: int,
-        slide_indicator: str = "03 / 03",
+        total_slides: int,
+        active_idx: int,
     ) -> Image.Image:
-        canvas, _ = self._prepare_canvas(width, height, theme, use_ai_backdrop=False)
+        """Slayt 3 / Story 2: Saf beyaz-stüdyo NIIMBOT teklif, güvence ve mercan CTA ekranı."""
+        canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
         is_tall = height > 1500
-        top_y = 140 if is_tall else 64
-        self._draw_header_bar(canvas, width, top_y, theme, slide_indicator)
-
-        # Merkez fiyat kartı
-        card_top = top_y + 110
-        card_h = 470 if is_tall else 430
-        _draw_shadowed_card(
-            canvas,
-            (72, card_top, width - 72, card_top + card_h),
-            radius=40,
-            fill=theme.surface,
-            border=theme.accent,
-            shadow_alpha=54 if theme.is_dark else 26,
-            shadow_offset_y=18,
-            shadow_blur=32,
-        )
+        top_y = 148 if is_tall else 62
+        _draw_niimbot_wordmark(canvas, 72, top_y, "TÜRKİYE", light_text=False)
 
         draw = ImageDraw.Draw(canvas)
-        f_kicker = _load_font(24, "bold")
-        _draw_pill(
-            canvas,
-            112,
-            card_top + 42,
-            "RESMİ DİSTRİBÜTÖR FIRSATI",
-            theme.badge_bg,
-            theme.badge_text,
-            f_kicker,
-        )
+        cy = top_y + (130 if is_tall else 108)
+        draw.text((72, cy), "RESMİ TÜRKİYE DİSTRİBÜTÖRÜ", fill=NIIMBOT_CORAL, font=_load_font(23, "bold"))
+        cy += 48
 
         if product:
             spec = PRINTER_SPECS.get(product.series)
-            model_title = spec.display_name if spec else product.name[:34]
-            draw.text((112, card_top + 116), model_title, fill=theme.text_secondary, font=_load_font(30, "semibold"))
+            model_name = spec.display_name.split("(")[0].strip() if spec else product.series
+            draw.text((72, cy), model_name, fill=NIIMBOT_CHARCOAL, font=_load_font(54, "display_black"))
+            cy += 84
 
-            # Büyük hero fiyat
-            f_hero = _load_font(96, "display_black")
             price_str = _format_tr_price(product.price_try)
-            draw.text((112, card_top + 168), price_str, fill=theme.text_primary, font=f_hero)
+            draw.text((72, cy), price_str, fill=NIIMBOT_CHARCOAL, font=_load_font(96, "display_black"))
+            cy += 116
 
             if product.original_price_try and product.original_price_try > product.price_try:
-                savings = product.original_price_try - product.price_try
-                f_old = _load_font(34, "regular")
                 old_str = _format_tr_price(product.original_price_try)
-                oy = card_top + 300
-                draw.text((112, oy), old_str, fill=theme.text_secondary, font=f_old)
+                f_old = _load_font(32, "regular")
+                draw.text((72, cy), old_str, fill=NIIMBOT_MUTED, font=f_old)
                 ow = draw.textbbox((0, 0), old_str, font=f_old)[2]
-                draw.line([(110, oy + 20), (114 + ow, oy + 20)], fill=theme.badge_bg, width=4)
+                draw.line([(70, cy + 19), (74 + ow, cy + 19)], fill=NIIMBOT_CORAL, width=3)
 
+                savings = product.original_price_try - product.price_try
                 _draw_pill(
                     canvas,
-                    112 + ow + 24,
-                    oy - 6,
-                    f"{_format_tr_price(savings)} TASARRUF",
-                    theme.accent,
+                    72 + ow + 24,
+                    cy - 6,
+                    f"%{product.discount_percent} İNDİRİM  •  {_format_tr_price(savings)} TASARRUF",
+                    NIIMBOT_CHARCOAL,
                     (255, 255, 255),
-                    _load_font(24, "bold"),
+                    _load_font(20, "bold"),
+                    pad_x=20,
+                    pad_y=10,
                 )
+                cy += 68
 
-        # 3 Güvence satırı
-        trust_items = [
-            "1 İş Gününde Hızlı Kargoya Teslim",
-            "%100 Orijinal Türkiye Yetkili Distribütör Garantisi",
-            "Ücretsiz iOS & Android NIIMBOT Tasarım Uygulaması",
-        ]
-        ty = card_top + card_h + 44
-        f_trust = _load_font(27, "semibold")
-        for item in trust_items:
-            _draw_shadowed_card(
-                canvas,
-                (72, ty, width - 72, ty + 84),
-                radius=22,
-                fill=theme.surface_alt,
-                border=theme.border,
-                shadow_alpha=20,
-                shadow_offset_y=6,
-                shadow_blur=12,
-            )
+        prod_photo = self._load_white_bg_product_photo(product)
+        if prod_photo is not None:
+            if is_tall:
+                _blend_white_bg_product_multiply(canvas, prod_photo, width // 2, cy + 250, 520, 440)
+                cy += 500
+            else:
+                _blend_white_bg_product_multiply(canvas, prod_photo, width - 260, height - 380, 380, 360)
+
+        trust_y = cy + 26
+        f_tr = _load_font(27, "semibold")
+        for line in (
+            "1 İş Gününde Hızlı Kargo",
+            "%100 Orijinal Türkiye Garantisi",
+            "Ücretsiz iOS & Android Uygulama",
+        ):
             draw = ImageDraw.Draw(canvas)
-            draw.ellipse([100, ty + 24, 136, ty + 60], fill=theme.accent)
-            draw.line([(110, ty + 42), (116, ty + 48), (127, ty + 35)], fill=(255, 255, 255), width=4)
-            draw.text((156, ty + 25), item, fill=theme.text_primary, font=f_trust)
-            ty += 102
+            draw.ellipse([74, trust_y + 10, 88, trust_y + 24], fill=NIIMBOT_CORAL)
+            draw.text((106, trust_y), line, fill=NIIMBOT_CHARCOAL, font=f_tr)
+            trust_y += 56
 
-        # Alt yüksek dönüşümlü CTA kutusu
-        cta_y = height - (245 if is_tall else 178)
-        _draw_shadowed_card(
+        bot_y = height - (185 if is_tall else 140)
+        cta_label = "Yoruma 'LİNK' yaz  →  DM'den gelsin" if not is_tall else "niimbotturkiye.com  →  Hemen İncele"
+        _draw_pill(
             canvas,
-            (72, cta_y, width - 72, cta_y + 116),
-            radius=30,
-            fill=theme.accent,
-            border=None,
-            shadow_alpha=52,
-            shadow_offset_y=12,
-            shadow_blur=24,
+            72,
+            bot_y,
+            cta_label,
+            bg=NIIMBOT_CORAL,
+            fg=(255, 255, 255),
+            font=_load_font(27, "display_bold"),
+            pad_x=34,
+            pad_y=18,
         )
-        draw = ImageDraw.Draw(canvas)
-        cta_main = "Yoruma 'LİNK' yaz — DM'den anında gelsin!" if not is_tall else "niimbotturkiye.com  •  Hemen İncele →"
-        f_cta = _load_font(31, "display_bold")
-        cw = draw.textbbox((0, 0), cta_main, font=f_cta)[2]
-        draw.text(((width - cw) // 2, cta_y + 24), cta_main, fill=(255, 255, 255), font=f_cta)
-        f_site = _load_font(22, "semibold")
-        site_txt = "niimbotturkiye.com  •  @niimbot.turkiye"
-        sw = draw.textbbox((0, 0), site_txt, font=f_site)[2]
-        draw.text(((width - sw) // 2, cta_y + 68), site_txt, fill=(230, 245, 255), font=f_site)
+        if total_slides > 1:
+            _draw_carousel_dots(canvas, width - 72, bot_y + 32, total=total_slides, active_idx=active_idx, light=False)
 
         return canvas
+
+    def render_custom_photo_post(
+        self,
+        photo_bytes: bytes,
+        headline: str = "Düzeni Kolaylaştırır",
+        subtitle: str = "Mürekkepsiz Bluetooth Etiket Yazıcı",
+        cta_text: str = "niimbotturkiye.com",
+        aspect: str = "4:5",
+    ) -> Path:
+        """Telefon galerisinden yüklenen fotoğrafı anında @niimbot tarzı posta çevirir."""
+        w, h = (1080, 1920) if aspect == "9:16" else (1080, 1350)
+        src_im = Image.open(io.BytesIO(photo_bytes))
+        canvas = _crop_fill(src_im, w, h)
+
+        _add_soft_top_scrim(canvas, height_ratio=0.32, light=False, strength=160)
+        _add_soft_bottom_scrim(canvas, height_ratio=0.28, light=False, strength=175)
+
+        top_y = 148 if h > 1500 else 64
+        _draw_niimbot_wordmark(canvas, 72, top_y, "TÜRKİYE", light_text=True)
+
+        draw = ImageDraw.Draw(canvas)
+        f_head = _load_font(56, "display_black")
+        f_sub = _load_font(26, "regular")
+        hy = h - (330 if h > 1500 else 285)
+        for line in textwrap.wrap(headline.strip() or "Düzeni Kolaylaştırır", width=22)[:2]:
+            draw.text((72, hy), line, fill=(255, 255, 255), font=f_head)
+            hy += 66
+        if subtitle.strip():
+            draw.text((72, hy + 8), subtitle.strip()[:60], fill=(226, 232, 240), font=f_sub)
+
+        _draw_pill(
+            canvas,
+            72,
+            h - (150 if h > 1500 else 112),
+            cta_text.strip() or "niimbotturkiye.com",
+            bg=NIIMBOT_CORAL,
+            fg=(255, 255, 255),
+            font=_load_font(24, "display_bold"),
+            pad_x=28,
+            pad_y=14,
+        )
+
+        digest = hashlib.md5(photo_bytes[:4096] + headline.encode("utf-8")).hexdigest()[:8]
+        out_path = self.output_dir / f"custom_niimbot_{digest}.png"
+        canvas.convert("RGB").save(out_path, format="PNG", optimize=True)
+        return out_path
 
     def render_draft_assets(
         self,
@@ -1005,7 +703,6 @@ class VisualTemplateAgent:
         theme_name: str = "auto",
         use_ai_backdrop: bool = False,
     ) -> tuple[list[Path], str, bool]:
-        """Formata göre çok slaytlı Instagram görsel seti üretir."""
         theme = pick_theme_for_product(product, draft.format, requested=theme_name)
         base_slug = f"{draft.format.value}_{(draft.featured_skus[0] if draft.featured_skus else 'post').lower()}_{theme.key}"
         saved: list[Path] = []
@@ -1013,26 +710,26 @@ class VisualTemplateAgent:
 
         if draft.format == ContentFormat.CAROUSEL:
             w, h = 1080, 1350
-            s1, ai1 = self._render_slide_1_hero(draft, product, theme, w, h, "01 / 03  •  KAYDIR →", use_ai_backdrop)
+            s1, ai1 = self._render_slide_1_editorial_hero(draft, product, theme, w, h, 3, use_ai_backdrop)
             ai_used_any = ai_used_any or ai1
-            s2 = self._render_slide_2_bento(draft, product, theme, w, h, use_ai_backdrop=False)
-            s3 = self._render_slide_3_cta(draft, product, theme, w, h, "03 / 03")
+            s2 = self._render_slide_2_minimal_specs(draft, product, theme, w, h)
+            s3 = self._render_slide_3_editorial_cta(draft, product, theme, w, h, 3, 2)
             for idx, im in enumerate((s1, s2, s3), start=1):
                 out = self.output_dir / f"{base_slug}_s{idx}.png"
                 im.convert("RGB").save(out, format="PNG", optimize=True)
                 saved.append(out)
         elif draft.format == ContentFormat.STORY:
             w, h = 1080, 1920
-            s1, ai1 = self._render_slide_1_hero(draft, product, theme, w, h, "STORY 1 / 2", use_ai_backdrop)
+            s1, ai1 = self._render_slide_1_editorial_hero(draft, product, theme, w, h, 2, use_ai_backdrop)
             ai_used_any = ai_used_any or ai1
-            s2 = self._render_slide_3_cta(draft, product, theme, w, h, "STORY 2 / 2")
+            s2 = self._render_slide_3_editorial_cta(draft, product, theme, w, h, 2, 1)
             for idx, im in enumerate((s1, s2), start=1):
                 out = self.output_dir / f"{base_slug}_s{idx}.png"
                 im.convert("RGB").save(out, format="PNG", optimize=True)
                 saved.append(out)
-        else:  # REELS veya SINGLE_POST
+        else:
             w, h = (1080, 1920) if draft.format == ContentFormat.REELS else (1080, 1350)
-            s1, ai1 = self._render_slide_1_hero(draft, product, theme, w, h, "REELS KAPAK" if draft.format == ContentFormat.REELS else "İNCELE →", use_ai_backdrop)
+            s1, ai1 = self._render_slide_1_editorial_hero(draft, product, theme, w, h, 1, use_ai_backdrop)
             ai_used_any = ai_used_any or ai1
             out = self.output_dir / f"{base_slug}_s1.png"
             s1.convert("RGB").save(out, format="PNG", optimize=True)
@@ -1046,7 +743,6 @@ class VisualTemplateAgent:
         product: Product | None = None,
         filename: str | None = None,
     ) -> Path:
-        """Geriye dönük uyumluluk: ilk kapak görselini döndürür."""
         paths, _, _ = self.render_draft_assets(draft, product=product, theme_name=draft.design_theme)
         if filename and paths:
             custom_out = self.output_dir / filename
