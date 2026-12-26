@@ -27,7 +27,10 @@ class NiimbotOrchestrator:
         self.watcher = CatalogWatcherAgent(self.store)
         self.dm_agent = DMSalesAgent(self.store, self.llm)
         self.strategist = ContentStrategistAgent(self.store, self.llm)
-        self.visual_agent = VisualTemplateAgent(self.settings.output_dir)
+        self.visual_agent = VisualTemplateAgent(
+            self.settings.output_dir,
+            gemini_api_key=self.settings.gemini_api_key,
+        )
         self.queue = ApprovalQueue(self.settings.db_path)
         self.ig_client = InstagramGraphClient(self.settings)
 
@@ -92,21 +95,65 @@ class NiimbotOrchestrator:
             delivery = self.ig_client.send_dm_reply(msg.sender_id, response.reply_text)
         return {"response": response, "delivery": delivery}
 
-    def generate_and_enqueue_weekly_plan(self, render_visuals: bool = True) -> list[ContentDraft]:
+    def generate_and_enqueue_weekly_plan(
+        self,
+        render_visuals: bool = True,
+        theme: str = "auto",
+        use_ai_backdrop: bool = False,
+    ) -> list[ContentDraft]:
         opportunities = self.watcher.detect_opportunities(limit=3)
         drafts = self.strategist.generate_weekly_plan(opportunities)
         saved_drafts: list[ContentDraft] = []
 
         for draft in drafts:
             visual_paths: list[str] = []
+            resolved_theme = theme
+            ai_used = False
             if render_visuals:
                 primary_product = self.store.get_by_sku(draft.featured_skus[0]) if draft.featured_skus else None
-                asset_path = self.visual_agent.render_draft_cover(draft, product=primary_product)
-                visual_paths.append(str(asset_path))
-            enriched = draft.model_copy(update={"visual_asset_paths": visual_paths})
+                asset_paths, resolved_theme, ai_used = self.visual_agent.render_draft_assets(
+                    draft,
+                    product=primary_product,
+                    theme_name=theme,
+                    use_ai_backdrop=use_ai_backdrop,
+                )
+                visual_paths = [str(p) for p in asset_paths]
+            enriched = draft.model_copy(
+                update={
+                    "visual_asset_paths": visual_paths,
+                    "design_theme": resolved_theme,
+                    "ai_backdrop_used": ai_used,
+                }
+            )
             saved_drafts.append(self.queue.enqueue(enriched))
 
         return saved_drafts
+
+    def redesign_draft(
+        self,
+        draft_id: str,
+        theme: str = "auto",
+        use_ai_backdrop: bool = False,
+    ) -> ContentDraft:
+        """Mevcut bir taslağın tüm slaytlarını yeni tema veya AI stüdyo arka planıyla yeniden tasarlar."""
+        draft = self.queue.get(draft_id)
+        if not draft:
+            raise KeyError(f"Taslak bulunamadı: {draft_id}")
+        primary_product = self.store.get_by_sku(draft.featured_skus[0]) if draft.featured_skus else None
+        asset_paths, resolved_theme, ai_used = self.visual_agent.render_draft_assets(
+            draft,
+            product=primary_product,
+            theme_name=theme,
+            use_ai_backdrop=use_ai_backdrop,
+        )
+        updated = draft.model_copy(
+            update={
+                "visual_asset_paths": [str(p) for p in asset_paths],
+                "design_theme": resolved_theme,
+                "ai_backdrop_used": ai_used,
+            }
+        )
+        return self.queue.update_draft(updated)
 
     def approve_and_publish(self, draft_id: str, public_image_url: str | None = None, reviewer_note: str | None = None) -> dict[str, Any]:
         approved = self.queue.update_status(draft_id, ApprovalStatus.APPROVED, reviewer_note=reviewer_note)

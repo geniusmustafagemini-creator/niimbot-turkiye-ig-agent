@@ -145,18 +145,25 @@ class TestNiimbotAgentPrototype(unittest.TestCase):
         drafts = self.orch.generate_and_enqueue_weekly_plan(render_visuals=True)
         self.assertEqual(len(drafts), 3)
 
+        expected_counts = {"carousel": 3, "story": 2, "reels": 1}
         for d in drafts:
             self.assertEqual(d.status, ApprovalStatus.PENDING)
-            self.assertEqual(len(d.visual_asset_paths), 1)
-            img_path = Path(d.visual_asset_paths[0])
-            self.assertTrue(img_path.exists())
-            with Image.open(img_path) as im:
-                expected_h = 1920 if d.format.value == "story" else 1350
-                self.assertEqual(im.size, (1080, expected_h))
+            self.assertEqual(len(d.visual_asset_paths), expected_counts[d.format.value])
+            for raw_path in d.visual_asset_paths:
+                img_path = Path(raw_path)
+                self.assertTrue(img_path.exists())
+                with Image.open(img_path) as im:
+                    expected_h = 1920 if d.format.value in ("story", "reels") else 1350
+                    self.assertEqual(im.size, (1080, expected_h))
 
-        # Onayla ve dry-run yayınla
+        # İlk taslağı Lüks Krem temasıyla yeniden tasarla
         first_id = drafts[0].id
         assert first_id is not None
+        redesigned = self.orch.redesign_draft(first_id, theme="editorial_cream")
+        self.assertEqual(redesigned.design_theme, "editorial_cream")
+        self.assertTrue(all("editorial_cream" in p for p in redesigned.visual_asset_paths))
+
+        # Onayla ve dry-run yayınla
         pub = self.orch.approve_and_publish(first_id, reviewer_note="Uygun")
         self.assertEqual(pub["draft"].status, ApprovalStatus.PUBLISHED)
         self.assertEqual(pub["publish_result"]["mode"], "dry_run")

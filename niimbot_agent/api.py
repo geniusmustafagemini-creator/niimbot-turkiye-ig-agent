@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from niimbot_agent.agents.visual_agent import DESIGN_THEMES
 from niimbot_agent.config import Settings
 from niimbot_agent.models import ApprovalStatus, DMIncomingMessage
 from niimbot_agent.orchestrator import NiimbotOrchestrator
@@ -25,11 +26,16 @@ class SyncRequest(BaseModel):
     mode: str = "auto"  # "auto" | "live_site" | "xml" | "seed"
 
 
+class RedesignRequest(BaseModel):
+    theme: str = "auto"
+    use_ai_backdrop: bool = False
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     orch = NiimbotOrchestrator(settings=settings)
     app = FastAPI(
         title="Niimbot Türkiye Instagram AI Agent API",
-        version="0.1.0",
+        version="0.2.0",
         description="niimbotturkiye.com içeriğine dayalı çoklu yapay zeka ajan prototipi",
     )
     app.state.orchestrator = orch
@@ -45,6 +51,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not str(file_path).startswith(str(orch.settings.output_dir.resolve())) or not file_path.is_file():
             raise HTTPException(status_code=404, detail="Görsel bulunamadı.")
         return FileResponse(file_path, media_type="image/png")
+
+    @app.get("/design/themes")
+    def list_design_themes() -> list[dict[str, str]]:
+        return [{"key": "auto", "label": "Otomatik (Ürüne Özel)"}] + [
+            {"key": k, "label": t.label} for k, t in DESIGN_THEMES.items()
+        ]
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -78,13 +90,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result["response"].model_dump()
 
     @app.post("/agents/content/generate-weekly")
-    def generate_weekly(render_visuals: bool = True) -> list[dict[str, Any]]:
-        drafts = orch.generate_and_enqueue_weekly_plan(render_visuals=render_visuals)
+    def generate_weekly(
+        render_visuals: bool = True,
+        theme: str = "auto",
+        use_ai_backdrop: bool = False,
+    ) -> list[dict[str, Any]]:
+        drafts = orch.generate_and_enqueue_weekly_plan(
+            render_visuals=render_visuals,
+            theme=theme,
+            use_ai_backdrop=use_ai_backdrop,
+        )
         return [d.model_dump() for d in drafts]
 
     @app.get("/queue/drafts")
     def list_drafts(status: ApprovalStatus | None = None) -> list[dict[str, Any]]:
         return [d.model_dump() for d in orch.queue.list_drafts(status)]
+
+    @app.post("/queue/drafts/{draft_id}/redesign")
+    def redesign_draft(draft_id: str, body: RedesignRequest | None = None) -> dict[str, Any]:
+        try:
+            updated = orch.redesign_draft(
+                draft_id=draft_id,
+                theme=body.theme if body else "auto",
+                use_ai_backdrop=body.use_ai_backdrop if body else False,
+            )
+            return updated.model_dump()
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/queue/drafts/{draft_id}/approve-publish")
     def approve_and_publish(draft_id: str, body: ApprovalActionRequest | None = None) -> dict[str, Any]:

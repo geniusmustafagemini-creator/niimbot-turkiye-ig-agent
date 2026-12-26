@@ -104,6 +104,8 @@ class ContentDraft(BaseModel):
     featured_skus: list[str] = Field(default_factory=list)
     product_url_with_utm: str = ""
     visual_asset_paths: list[str] = Field(default_factory=list)
+    design_theme: str = "auto"
+    ai_backdrop_used: bool = False
     scheduled_for: str | None = None
     status: ApprovalStatus = ApprovalStatus.PENDING
     reviewer_note: str | None = None

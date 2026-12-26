@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
-# Türkçe karakter desteği için DejaVu fontlarını kur
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+# Modern ajans tipografisi (Montserrat + Inter) ve Türkçe karakter desteği
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-inter fonts-montserrat \
     && rm -rf /var/lib/apt/lists/*
 
 # Hugging Face Spaces (UID 1000) ve Render uyumlu non-root kullanıcı

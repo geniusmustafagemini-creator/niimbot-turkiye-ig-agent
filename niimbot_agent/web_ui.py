@@ -1,4 +1,4 @@
-"""Telefon uyumlu Niimbot Türkiye Instagram AI Agent Yönetim & Onay Paneli (HTML)."""
+"""Telefon uyumlu Niimbot Türkiye Instagram AI Agent Yönetim & Stüdyo Tasarım Paneli."""
 
 from __future__ import annotations
 
@@ -7,35 +7,35 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>Niimbot Türkiye — IG AI Ajan Paneli</title>
+  <title>Niimbot Türkiye — IG AI Stüdyo & Ajan Paneli</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --card: #243045;
-      --border: #334155;
+      --bg: #080d1a;
+      --surface: #131c31;
+      --card: #1c2842;
+      --border: #2a3b5c;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #0ea5e9;
-      --accent-dark: #0284c7;
+      --accent-2: #6366f1;
       --green: #10b981;
-      --red: #ef4444;
+      --red: #f43f5e;
       --amber: #f59e0b;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at 80% -10%, rgba(14,165,233,0.16), transparent 45%), var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding-bottom: 84px;
+      padding-bottom: 88px;
     }
     header {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(15, 23, 42, 0.94);
-      backdrop-filter: blur(10px);
+      background: rgba(8, 13, 26, 0.92);
+      backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       padding: 14px 16px;
       display: flex;
@@ -43,7 +43,7 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
       align-items: center;
       gap: 10px;
     }
-    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: 0.2px; }
     .brand span { font-size: 12px; color: var(--muted); }
     .pill {
       font-size: 11px;
@@ -56,7 +56,7 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
       white-space: nowrap;
     }
     .pill.live { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
-    main { max-width: 720px; margin: 0 auto; padding: 14px; }
+    main { max-width: 740px; margin: 0 auto; padding: 14px; }
     .stats {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -66,68 +66,130 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
     .stat {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 12px;
+      border-radius: 16px;
+      padding: 11px 12px;
       text-align: center;
     }
-    .stat strong { display: block; font-size: 20px; color: var(--accent); }
+    .stat strong { display: block; font-size: 20px; color: #38bdf8; }
     .stat small { font-size: 11px; color: var(--muted); }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      margin-bottom: 12px;
+      border-radius: 18px;
+      padding: 15px;
+      margin-bottom: 14px;
     }
-    .card h2 { font-size: 15px; margin-bottom: 6px; }
+    .card h2 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
     .meta { font-size: 12px; color: var(--muted); margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
     .tag {
       font-size: 11px;
-      padding: 2px 8px;
+      padding: 3px 9px;
       border-radius: 8px;
       background: var(--card);
       color: #cbd5e1;
       border: 1px solid var(--border);
+      font-weight: 600;
     }
-    .tag.pending { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
-    .tag.published { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
-    .tag.rejected { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
-    .preview-img {
-      width: 100%;
-      max-height: 360px;
-      object-fit: contain;
-      border-radius: 12px;
+    .tag.pending { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+    .tag.published { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+    .tag.rejected { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); }
+    .tag.theme { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+    .carousel-strip {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      padding: 4px 2px 10px;
+      margin: 6px 0 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .slide-card {
+      flex: 0 0 84%;
+      scroll-snap-align: start;
       background: #0b1220;
       border: 1px solid var(--border);
-      margin: 10px 0;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .slide-card img {
+      width: 100%;
+      max-height: 430px;
+      object-fit: contain;
+      display: block;
+      background: #060a14;
+    }
+    .slide-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--card);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .slide-bar a {
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 700;
     }
     .caption-box {
       background: #0b1220;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
+      border-radius: 12px;
+      padding: 11px;
       font-size: 13px;
       white-space: pre-wrap;
       color: #e2e8f0;
       margin-bottom: 10px;
     }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #cbd5e1;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+    .redesign-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .redesign-row select { margin-bottom: 0; flex: 1; padding: 9px 10px; font-size: 13px; }
+    .redesign-row button { flex: 0 0 auto; min-width: auto; padding: 9px 14px; font-size: 13px; }
     .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
       border: none;
       border-radius: 12px;
       padding: 11px 14px;
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
       color: #fff;
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
       flex: 1;
       min-width: 120px;
       transition: opacity 0.15s;
     }
-    button:active { opacity: 0.8; }
+    button:active { opacity: 0.82; }
     button.green { background: var(--green); }
     button.red { background: var(--red); }
     button.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
@@ -165,14 +227,16 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
       font-weight: 600;
       z-index: 50;
       display: none;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      max-width: 90%;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
     nav.bottom-nav {
       position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(15, 23, 42, 0.97);
+      background: rgba(8, 13, 26, 0.97);
       border-top: 1px solid var(--border);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -193,7 +257,7 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
     }
     nav.bottom-nav button.active {
       color: #38bdf8;
-      background: rgba(14, 165, 233, 0.12);
+      background: rgba(14, 165, 233, 0.14);
     }
     .code-line {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -211,7 +275,7 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
 <body>
   <header>
     <div class="brand">
-      <h1>Niimbot Türkiye IG Ajanı</h1>
+      <h1>Niimbot Türkiye IG Stüdyo</h1>
       <span>@niimbot.turkiye • niimbotturkiye.com</span>
     </div>
     <div id="modePill" class="pill">Yükleniyor...</div>
@@ -226,11 +290,26 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
       <div class="stat"><strong id="statLlm">-</strong><small>LLM Modu</small></div>
     </div>
 
-    <!-- TAB 1: ONAY KUYRUĞU -->
+    <!-- TAB 1: STÜDYO & ONAY KUYRUĞU -->
     <section id="tab-queue" class="tab-panel active">
       <div class="card">
+        <h2>🎨 Stüdyo İçerik & Tasarım Üret</h2>
+        <div class="controls-grid">
+          <select id="globalTheme">
+            <option value="auto">Tema: Otomatik (Ürüne Özel)</option>
+            <option value="editorial_cream">Lüks Krem & Altın (Butik / Parfüm)</option>
+            <option value="midnight_pro">Gece Pro (300 DPI HD / Tech)</option>
+            <option value="nordic_mint">Nane Minimal (Ev & Mutfak)</option>
+            <option value="space_blue">Uzay Mavi (Ofis & Ticari)</option>
+            <option value="campaign_coral">Kampanya Flaş (İndirim)</option>
+          </select>
+          <label class="toggle-row">
+            <input type="checkbox" id="useAiBackdrop" />
+            <span>✨ Gemini AI Stüdyo Arka Planı kullan (fotogerçekçi sahne)</span>
+          </label>
+        </div>
         <div class="btn-row">
-          <button onclick="generateWeekly()">✨ Haftalık Plan & Görsel Üret</button>
+          <button onclick="generateWeekly()">✨ Haftalık Plan & Slaytları Üret</button>
           <button class="secondary" onclick="loadDrafts()">🔄 Yenile</button>
         </div>
       </div>
@@ -287,18 +366,28 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
   </main>
 
   <nav class="bottom-nav">
-    <button class="active" onclick="switchTab('queue', this)"><span>✅</span>Onaylar</button>
+    <button class="active" onclick="switchTab('queue', this)"><span>🎨</span>Stüdyo</button>
     <button onclick="switchTab('dm', this)"><span>💬</span>DM Test</button>
     <button onclick="switchTab('catalog', this)"><span>🏷️</span>Katalog</button>
     <button onclick="switchTab('settings', this)"><span>⚙️</span>Ayarlar</button>
   </nav>
 
   <script>
+    const THEME_OPTIONS = [
+      ['auto', 'Otomatik Tema'],
+      ['editorial_cream', 'Lüks Krem & Altın'],
+      ['midnight_pro', 'Gece Pro (300 DPI)'],
+      ['nordic_mint', 'Nane Minimal'],
+      ['space_blue', 'Uzay Mavi'],
+      ['campaign_coral', 'Kampanya Flaş']
+    ];
+    let draftsCache = {};
+
     function showToast(msg) {
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.style.display = 'block';
-      setTimeout(() => t.style.display = 'none', 2800);
+      setTimeout(() => t.style.display = 'none', 3200);
     }
 
     function switchTab(name, btn) {
@@ -325,28 +414,57 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
     async function loadDrafts() {
       const res = await fetch('/queue/drafts');
       const drafts = await res.json();
+      draftsCache = {};
       const box = document.getElementById('draftsContainer');
       if (!drafts.length) {
-        box.innerHTML = '<div class="card"><p style="color:var(--muted); font-size:14px;">Henüz taslak yok. Yukarıdaki <b>Haftalık Plan & Görsel Üret</b> butonuna dokunun.</p></div>';
+        box.innerHTML = '<div class="card"><p style="color:var(--muted); font-size:14px;">Henüz taslak yok. Yukarıdaki <b>Haftalık Plan & Slaytları Üret</b> butonuna dokunun (gerçek ürün fotoğrafları için önce Katalog sekmesinden canlı siteyi güncelleyebilirsiniz).</p></div>';
         return;
       }
+      const ts = Date.now();
       box.innerHTML = drafts.map(d => {
-        const assetFile = (d.visual_asset_paths && d.visual_asset_paths[0]) ? d.visual_asset_paths[0].split('/').pop() : '';
-        const imgHtml = assetFile ? `<img class="preview-img" src="/assets/${encodeURIComponent(assetFile)}" alt="${d.title}" />` : '';
+        draftsCache[d.id] = d;
+        const assets = (d.visual_asset_paths || []).map(p => p.split('/').pop()).filter(Boolean);
+        const slidesHtml = assets.length ? `
+          <div class="carousel-strip">
+            ${assets.map((fname, idx) => `
+              <div class="slide-card">
+                <img src="/assets/${encodeURIComponent(fname)}?t=${ts}" alt="${d.title} - Slayt ${idx + 1}" />
+                <div class="slide-bar">
+                  <span>Slayt ${idx + 1} / ${assets.length}</span>
+                  <a href="/assets/${encodeURIComponent(fname)}" download="${fname}">⬇️ Galeriye İndir</a>
+                </div>
+              </div>
+            `).join('')}
+          </div>` : '';
+
+        const themeOpts = THEME_OPTIONS.map(([k, lbl]) =>
+          `<option value="${k}" ${d.design_theme === k ? 'selected' : ''}>${lbl}</option>`
+        ).join('');
+
         const actions = d.status === 'pending' ? `
           <div class="btn-row">
-            <button class="green" onclick="approveDraft('${d.id}')">✅ Onayla & Yayınla</button>
+            <button class="green" onclick="approveDraft('${d.id}')">✅ Onayla</button>
+            <button class="secondary" onclick="copyCaption('${d.id}')">📋 Metni Kopyala</button>
             <button class="red" onclick="rejectDraft('${d.id}')">✖ Reddet</button>
-          </div>` : '';
+          </div>` : `
+          <div class="btn-row">
+            <button class="secondary" onclick="copyCaption('${d.id}')">📋 Metni & Hashtagleri Kopyala</button>
+          </div>`;
+
         return `
           <div class="card">
             <h2>${d.title}</h2>
             <div class="meta">
-              <span class="tag">${d.format.toUpperCase()}</span>
+              <span class="tag">${d.format.toUpperCase()} (${assets.length} slayt)</span>
               <span class="tag ${d.status}">${d.status.toUpperCase()}</span>
-              <span class="tag">${d.id}</span>
+              <span class="tag theme">🎨 ${d.design_theme || 'auto'}</span>
+              ${d.ai_backdrop_used ? '<span class="tag published">✨ AI Sahne</span>' : ''}
             </div>
-            ${imgHtml}
+            ${slidesHtml}
+            <div class="redesign-row">
+              <select id="theme-${d.id}">${themeOpts}</select>
+              <button class="secondary" onclick="redesignDraft('${d.id}')">🎨 Yeniden Tasarla</button>
+            </div>
             <div class="caption-box">${d.caption}</div>
             ${actions}
           </div>`;
@@ -355,21 +473,44 @@ MOBILE_DASHBOARD_HTML = """<!DOCTYPE html>
     }
 
     async function generateWeekly() {
-      showToast('Haftalık plan ve görseller üretiliyor...');
-      await fetch('/agents/content/generate-weekly?render_visuals=true', { method: 'POST' });
-      showToast('3 yeni taslak onay kuyruğuna eklendi!');
+      const theme = document.getElementById('globalTheme').value;
+      const ai = document.getElementById('useAiBackdrop').checked;
+      showToast(ai ? 'Gemini AI arka planı + stüdyo slaytları üretiliyor...' : 'Çok slaytlı stüdyo tasarımları üretiliyor...');
+      await fetch(`/agents/content/generate-weekly?render_visuals=true&theme=${encodeURIComponent(theme)}&use_ai_backdrop=${ai}`, { method: 'POST' });
+      showToast('Yeni çok slaytlı tasarımlar hazır! Sağa kaydırıp inceleyin.');
       loadDrafts();
     }
 
+    async function redesignDraft(id) {
+      const theme = document.getElementById('theme-' + id).value;
+      const ai = document.getElementById('useAiBackdrop').checked;
+      showToast('Yeni tema ile yeniden tasarlanıyor...');
+      await fetch(`/queue/drafts/${id}/redesign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme, use_ai_backdrop: ai })
+      });
+      showToast('Tasarım güncellendi!');
+      loadDrafts();
+    }
+
+    function copyCaption(id) {
+      const d = draftsCache[id];
+      if (!d) return;
+      const full = d.caption + '\\n\\n' + (d.hashtags || []).join(' ');
+      navigator.clipboard?.writeText(full);
+      showToast('Caption ve hashtagler kopyalandı!');
+    }
+
     async function approveDraft(id) {
-      showToast('Yayınlanıyor...');
+      showToast('Onaylanıyor...');
       const res = await fetch(`/queue/drafts/${id}/approve-publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviewer_note: 'Mobil panelden onaylandı' })
       });
       const data = await res.json();
-      showToast('Yayınlandı (' + data.publish_result.mode + ')');
+      showToast('Onaylandı (' + data.publish_result.mode + ')');
       loadDrafts();
     }
 

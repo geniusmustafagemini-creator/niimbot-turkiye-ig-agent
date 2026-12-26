@@ -93,3 +93,13 @@ class ApprovalQueue:
                 (updated.status.value, updated.model_dump_json(), draft_id),
             )
         return updated
+
+    def update_draft(self, draft: ContentDraft) -> ContentDraft:
+        if not draft.id:
+            raise ValueError("draft.id gerekli")
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE content_drafts SET status = ?, title = ?, payload_json = ? WHERE id = ?",
+                (draft.status.value, draft.title, draft.model_dump_json(), draft.id),
+            )
+        return draft
