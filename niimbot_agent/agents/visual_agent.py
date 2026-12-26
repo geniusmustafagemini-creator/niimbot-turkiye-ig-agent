@@ -185,35 +185,40 @@ def pick_theme_for_product(product: Product | None, fmt: ContentFormat, requeste
     return DESIGN_THEMES["midnight_pro"]
 
 
+BUNDLED_FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
+
+
 def _load_font(size: int, style: str = "regular") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """Montserrat (display/black/bold) ve Inter (ui/medium/regular) font yükleyici."""
+    """Gömülü Montserrat (display) ve Inter (ui) font yükleyici (tam Türkçe destekli)."""
     candidates_map = {
         "display_black": [
+            str(BUNDLED_FONTS_DIR / "Montserrat-Black.otf"),
+            str(BUNDLED_FONTS_DIR / "Montserrat-ExtraBold.otf"),
             "/usr/share/fonts/opentype/montserrat/Montserrat-Black.otf",
-            "/usr/share/fonts/opentype/montserrat/Montserrat-ExtraBold.otf",
-            "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ],
         "display_bold": [
+            str(BUNDLED_FONTS_DIR / "Montserrat-ExtraBold.otf"),
+            str(BUNDLED_FONTS_DIR / "Montserrat-Black.otf"),
             "/usr/share/fonts/opentype/montserrat/Montserrat-ExtraBold.otf",
-            "/usr/share/fonts/opentype/montserrat/Montserrat-SemiBold.otf",
-            "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ],
         "bold": [
+            str(BUNDLED_FONTS_DIR / "Inter-Bold.otf"),
+            str(BUNDLED_FONTS_DIR / "Inter-SemiBold.otf"),
             "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
-            "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf",
-            "/usr/share/fonts/opentype/montserrat/Montserrat-SemiBold.otf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ],
         "semibold": [
+            str(BUNDLED_FONTS_DIR / "Inter-SemiBold.otf"),
+            str(BUNDLED_FONTS_DIR / "Inter-Medium.otf"),
             "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf",
-            "/usr/share/fonts/opentype/inter/Inter-Medium.otf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ],
         "regular": [
+            str(BUNDLED_FONTS_DIR / "Inter-Medium.otf"),
+            str(BUNDLED_FONTS_DIR / "Inter-SemiBold.otf"),
             "/usr/share/fonts/opentype/inter/Inter-Medium.otf",
-            "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         ],
     }
